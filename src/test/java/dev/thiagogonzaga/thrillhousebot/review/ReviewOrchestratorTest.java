@@ -7514,6 +7514,8 @@ class ReviewOrchestratorTest {
           "http://[::1]:8080",
           "http://[0:0:0:0:0:0:0:1]",
           "localhost:8080",
+          "http://dash_board.localhost:8080",
+          "http://:8080",
           "not a url"
         })
     void shouldReturnNullWhenDashboardUrlIsLoopbackOrHasNoHost(String url) {
@@ -7529,6 +7531,8 @@ class ReviewOrchestratorTest {
           "http://127.example.com",
           "http://localhost.example.com",
           "http://10.0.0.5:8080",
+          "http://dash_board.corp:8080",
+          "http://ops@dash_board.corp",
           "https://bot.example"
         })
     void shouldLinkANonLoopbackDashboardUrl(String url) {
