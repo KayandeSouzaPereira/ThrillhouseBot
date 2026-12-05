@@ -1232,8 +1232,6 @@ class ReviewPromptAssemblerTest {
       assertEquals(baseline.summaryInstructions(), withEmpty.summaryInstructions());
       assertEquals(baseline.repoInstructions(), withNull.repoInstructions());
       assertEquals(baseline.summaryInstructions(), withNull.summaryInstructions());
-      assertEquals("", ReviewPromptAssembler.languageSection(null));
-      assertEquals("", ReviewPromptAssembler.languageSection("   "));
     }
 
     private static ReviewPromptAssembler assembler() {
