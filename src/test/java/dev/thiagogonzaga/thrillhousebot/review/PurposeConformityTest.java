@@ -108,6 +108,19 @@ class PurposeConformityTest {
     assertSame(named, PurposeConformity.screen(named, true, PATHS));
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Adds input validation, rejecting fields the request body expects.",
+        "Stores display settings, including the page title the browser specifies.",
+        "Uses the field mapping, with the field description the schema requires."
+      })
+  void domainNounsAreNotTreatedAsPrSources(String purpose) {
+    var summary = answer(purpose);
+
+    assertSame(summary, PurposeConformity.screen(summary, true, PATHS));
+  }
+
   /**
    * The rc8 protection: a finding about one case, or a gap, never cuts the statement of what the
    * change does. Only a conformity claim is read, so a sentence with none stays whole.
@@ -135,6 +148,18 @@ class PurposeConformityTest {
     assertSame(summary, PurposeConformity.screen(summary, true, PATHS));
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "It implements the daily cap — the features the PR description claims.",
+        "It implements the daily cap, as claimed in the PR body."
+      })
+  void aClosingClaimIsCutWhenItUsesClaimVerbs(String purpose) {
+    assertEquals(
+        "It implements the daily cap.",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
   /**
    * A claim that sits inside its sentence is left alone: cutting it would break the sentence, or
    * drop the facts that follow it. ThrillhouseBot-test#297's opening is this shape, and the issue
@@ -157,12 +182,27 @@ class PurposeConformityTest {
         "It does not implement the features the PR description states.",
         "It implements the fee, not the features the description promises.",
         "Unlike what the issue asks, the store never caps the waitlist.",
-        "It cannot do what the description says."
+        "It cannot do what the description says.",
+        "Adds a parser without the bounds the PR description requires.",
+        "Adds a parser, without the bounds the PR description requires.",
+        "Adds a parser, instead of the validation the PR description requires."
       })
   void aClaimANegationGovernsIsKept(String purpose) {
     var summary = answer(purpose);
 
     assertSame(summary, PurposeConformity.screen(summary, true, PATHS));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Adds input validation without changing the route, the fields the PR description requires.",
+        "Adds input validation instead of changing the route, the fields the PR description requires."
+      })
+  void aPrepositionalNegationInAnEarlierClauseDoesNotGovernTheClaim(String purpose) {
+    assertEquals(
+        purpose.substring(0, purpose.indexOf(", the fields")) + ".",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
   }
 
   /** Every shape of clause break opens the claim's clause, so the facts before it stay. */
@@ -176,7 +216,8 @@ class PurposeConformityTest {
         "It implements the fee as the description says.",
         "It implements the fee, as the title and linked issue ThrillhouseBot-test#283 describe.",
         "It implements the fee — everything the linked issue requires.",
-        "It implements the fee, — the features the PR description states.");
+        "It implements the fee, — the features the PR description states.",
+        "It implements the fee -- the features the PR description states.");
   }
 
   @ParameterizedTest
@@ -185,6 +226,19 @@ class PurposeConformityTest {
     var screened = PurposeConformity.screen(answer(purpose), true, PATHS);
 
     assertEquals("It implements the fee.", screened.prPurpose());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "It implements the cap, as asked for in issue #289.",
+        "It implements the cap, as expected by the PR body.",
+        "It implements the cap, as said in the PR body."
+      })
+  void aPassiveClaimUsesExtendedParticiples(String purpose) {
+    assertEquals(
+        "It implements the cap.",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
   }
 
   /**
@@ -250,6 +304,31 @@ class PurposeConformityTest {
     assertSame(summary, PurposeConformity.screen(summary, true, PATHS));
   }
 
+  @Test
+  void aRelativeClauseAfterACommaKeepsItsConcreteNoun() {
+    assertEquals(
+        "Adds a CSV parser, and the export endpoint.",
+        PurposeConformity.screen(
+                answer("Adds a CSV parser, and the export endpoint the issue requires."),
+                true,
+                PATHS)
+            .prPurpose());
+    assertEquals(
+        "Wires the retry into the client, plus the backoff.",
+        PurposeConformity.screen(
+                answer("Wires the retry into the client, plus the backoff the issue asks for."),
+                true,
+                PATHS)
+            .prPurpose());
+    assertEquals(
+        "Stores the payload, as JSON, in the format.",
+        PurposeConformity.screen(
+                answer("Stores the payload, as JSON, in the format the title specifies."),
+                true,
+                PATHS)
+            .prPurpose());
+  }
+
   /** Punctuation inside a code span is code, not the clause break that opens a claim. */
   @Test
   void aCommaInsideACodeSpanIsNotAClauseBreak() {
@@ -277,6 +356,15 @@ class PurposeConformityTest {
 
     assertEquals(
         "It implements the fee `A,\nB`.",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
+  @Test
+  void aCodeSpanEndingInAPrepositionDoesNotMakeTheFactsLookDangling() {
+    var purpose = "Adds `POST /check-in`, the endpoint the issue requires.";
+
+    assertEquals(
+        "Adds `POST /check-in`.",
         PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
   }
 

@@ -198,13 +198,16 @@ cannot resolve its review threads.
   same summary lists the mismatch** (#1629): a purpose sentence such as "…, the features the PR
   description states" or "…, as issue #N asks" was posted directly above a Description vs.
   Implementation section saying the change does the opposite, with open threads reporting it. The
-  paragraph is now screened when the summary is rendered, with no extra model call: while the
-  section lists a gap or an unmet linked-issue line, such a claim is cut at clause level when the
-  facts before it stand on their own (an unclosed parenthesis in them takes the sentence), and the
-  sentence goes otherwise, with a lead computed from the changed files in place of a first sentence
-  that had one after it. Only the claim is read, never the behaviour, so a sentence saying what the
-  change does is still never cut, and a purpose that names an issue as its source ("from issue #N")
-  stays.
+  paragraph is now screened when the summary is rendered, with no extra model call. Source claims
+  include `claims`/`claimed`; bare `body`, `title` and `description` count only immediately after
+  `the` or `its`, unless PR/issue context names them. Closing claims are cut at clause level when
+  their facts stand on their own (an unclosed parenthesis takes the sentence); a connector-led
+  restrictive relative keeps its concrete noun phrase and loses only the source attribution. Code
+  spans are masked, `without` and `instead of` negate only in their own clause, and ASCII `--` opens
+  a clause too. Otherwise the sentence goes, with a lead computed from the changed files in place
+  of a first sentence that had one after it. Only the claim is read, never the behaviour, so a
+  sentence saying what the change does is still never cut, and a purpose that names an issue as its
+  source ("from issue #N") stays.
 - **Code spans in "What this PR does" and in the ribbon's excerpt post as code spans** (#1628):
   the purpose paragraph and the excerpt were escaped with `MarkdownSafe.inline`, which turns every
   backtick into `&#96;`, so a span the summary call wrote showed as literal backticks instead of

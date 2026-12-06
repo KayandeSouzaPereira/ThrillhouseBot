@@ -58,17 +58,22 @@ import java.util.regex.Pattern;
  *       endpoints the issue requires"), which states what the change does; a free-relative object
  *       ("It implements what the PR description states") is the claim instead and is cut.
  *   <li><b>A negated claim stays.</b> "It does not implement the features the PR description
- *       states" is true, and a negation anywhere before the claim leaves the sentence alone.
- *   <li><b>Punctuation inside a code span is code.</b> A comma or dash in a span such as {@code
- *       `A,B`} never opens the claim's clause.
+ *       states" is true, and a negation that governs the claim leaves the sentence alone. A
+ *       prepositional {@code without} or {@code instead of} does so only in the same clause.
+ *   <li><b>Punctuation and words inside a code span are code.</b> A comma or dash in a span such as
+ *       {@code `A,B`} never opens the claim's clause, and a word such as {@code in} cannot make the
+ *       facts before the claim dangle.
  * </ul>
  *
  * <p>A claim that closes its sentence is cut at clause level when the facts before the dash, comma,
  * semicolon, colon, parenthesis or "as" that opens its clause stand on their own: they are kept and
- * the sentence ends as it did. Facts holding an unclosed parenthesis do not stand on their own, so
- * the sentence goes; when it was the first one with a sentence after it the paragraph is opened by
- * a lead computed from the changed files ({@link PurposeLead}). Nothing else in the summary is
- * touched: findings, gaps and file summaries are carried through as they were.
+ * the sentence ends as it did. A restrictive relative clause after a connector keeps its concrete
+ * noun phrase and cuts only the source attribution. Bare {@code body}, {@code title} and {@code
+ * description} name a source only immediately after {@code the} or {@code its}; otherwise the
+ * source needs PR or issue context. Facts holding an unclosed parenthesis do not stand on their
+ * own, so the sentence goes; when it was the first one with a sentence after it the paragraph is
+ * opened by a lead computed from the changed files ({@link PurposeLead}). Nothing else in the
+ * summary is touched: findings, gaps and file summaries are carried through as they were.
  */
 final class PurposeConformity {
 
@@ -82,18 +87,18 @@ final class PurposeConformity {
   /** The acceptance criteria a linked issue lists. */
   private static final String CRITERIA_SOURCE = "acceptance\\s++criteri(?:a|on)";
 
-  /** A source named on its own: "the description", "the title", "the body". */
-  private static final String PLAIN_SOURCE = "(?:description|body|title)";
+  /** A source named on its own, with its article: "the description", "its title", "the body". */
+  private static final String PLAIN_SOURCE = "(?:the|its)\\s++(?:description|body|title)";
 
   /** One source, with the article a claim may write before it. */
   private static final String SOURCE =
-      "(?:(?:the|its)\\s++)?(?:"
+      "(?:(?:(?:the|its)\\s++)?(?:"
           + PR_SOURCE
           + "|"
           + ISSUE_SOURCE
           + "|"
           + CRITERIA_SOURCE
-          + "|"
+          + ")|"
           + PLAIN_SOURCE
           + ")";
 
@@ -105,7 +110,7 @@ final class PurposeConformity {
       "(?:state[sd]?|says?|said|describes?|asks?(?:\\s++for)?|asked(?:\\s++for)?"
           + "|requires?|required|specif(?:ies|y|ied)|requests?|requested|promises?|promised"
           + "|lists?|listed|outlines?|outlined|calls?\\s++for|called\\s++for|expects?|expected"
-          + "|wants?|wanted|demands?|demanded)";
+          + "|wants?|wanted|demands?|demanded|claim(?:s|ed)?)";
 
   /** A source and a verb of stating: "the features the PR description states". */
   private static final Pattern ACTIVE =
@@ -113,18 +118,19 @@ final class PurposeConformity {
 
   /** The participles of {@link #VERB} a passive claim uses: "as described in the PR body". */
   private static final String PARTICIPLE =
-      "(?:said|described|stated|specified|required|requested|asked(?:\\s++for)?|expected|wanted|demanded|outlined|listed|promised|called\\s++for)";
+      "(?:said|described|stated|specified|required|requested|asked(?:\\s++for)?|expected|wanted|demanded|outlined|listed|promised|called\\s++for|claimed)";
 
   /** A passive claim: what the change does, as a source has it written. */
   private static final Pattern PASSIVE =
       Pattern.compile("(?i)\\bas\\s++" + PARTICIPLE + "\\s++(?:in|by)\\s++" + SOURCES + "\\b");
 
   /**
-   * What may open the clause a claim sits in: a dash, a comma, a semicolon, a colon, a parenthesis
-   * or the "as" that leads into it.
+   * What may open the clause a claim sits in: a dash (including ASCII {@code --}), a comma, a
+   * semicolon, a colon, a parenthesis or the "as" that leads into it.
    */
   private static final Pattern CLAUSE_BREAK =
-      Pattern.compile("[—–]\\s*+|(?<=\\s)-\\s++|,\\s*+|;\\s*+|:\\s*+|\\(\\s*+|(?<=\\s)as\\s++");
+      Pattern.compile(
+          "[—–]\\s*+|(?<=\\s)--\\s*+|(?<=\\s)-\\s++|,\\s*+|;\\s*+|:\\s*+|\\(\\s*+|(?<=\\s)as\\s++");
 
   /** What may follow a claim that closes its sentence: closing punctuation and markup only. */
   private static final Pattern CLOSING = Pattern.compile("[\\s\"'”’)\\]*_`.!?]*+");
@@ -135,6 +141,12 @@ final class PurposeConformity {
    */
   private static final Pattern FREE_RELATIVE =
       Pattern.compile("(?i)\\b(?:what|whatever|whichever|everything|who|whoever)\\s*+\\z");
+
+  /** A concrete noun phrase a sentence-final relative clause may restrict. */
+  private static final Pattern RESTRICTIVE_NOUN_PHRASE =
+      Pattern.compile(
+          "(?i)\\b(?:and|or|plus|in|on|for|to|with)\\s++(?:a|an|the|this|that|these|those)"
+              + "\\s++[\\p{L}\\p{N}'’-]++(?:\\s++[\\p{L}\\p{N}'’-]++)*+\\s*+\\z");
 
   /** Punctuation the facts before a claim may end with, which the cut leaves out. */
   private static final Pattern TRAILING_BREAK = Pattern.compile("[,;:—–\\s-]++\\z");
@@ -154,8 +166,12 @@ final class PurposeConformity {
   /** A negation, which governs the claim after it and makes the sentence true. */
   private static final Pattern NEGATION =
       Pattern.compile(
-          "(?i)\\b(?:not|cannot|never|without|nor|neither|no\\s++longer|unlike|instead\\s++of"
-              + "|rather\\s++than|contrary\\s++to)\\b|n['’]t\\b");
+          "(?i)\\b(?:not|cannot|never|nor|neither|no\\s++longer|unlike|rather\\s++than"
+              + "|contrary\\s++to)\\b|n['’]t\\b");
+
+  /** Prepositional negations only govern the claim in the clause where they appear. */
+  private static final Pattern PREPOSITIONAL_NEGATION =
+      Pattern.compile("(?i)\\b(?:without|instead\\s++of)\\b");
 
   /** One line break of any kind, a CRLF counted once. */
   private static final Pattern LINE_BREAK = Pattern.compile("\\R");
@@ -239,15 +255,24 @@ final class PurposeConformity {
   private static String screened(String sentence) {
     var masked = withoutCodeSpans(sentence);
     var claim = closingClaim(masked);
-    if (claim == null || NEGATION.matcher(masked.substring(0, claim.start())).find()) {
+    if (claim == null) {
       return sentence;
     }
     var clauseStart = clauseStart(masked, claim);
+    if (NEGATION.matcher(masked.substring(0, claim.start())).find()
+        || PREPOSITIONAL_NEGATION
+            .matcher(masked.substring(Math.max(0, clauseStart), claim.start()))
+            .find()) {
+      return sentence;
+    }
     if (clauseStart < 0) {
       return FREE_RELATIVE.matcher(masked.substring(0, claim.start())).find() ? null : sentence;
     }
-    var factsEnd =
-        TRAILING_BREAK.matcher(sentence.substring(0, clauseStart)).replaceFirst("").length();
+    var factsEnd = clauseStart;
+    if (RESTRICTIVE_NOUN_PHRASE.matcher(masked.substring(clauseStart, claim.start())).find()) {
+      factsEnd = claim.start();
+    }
+    factsEnd = TRAILING_BREAK.matcher(sentence.substring(0, factsEnd)).replaceFirst("").length();
     var facts = sentence.substring(0, factsEnd);
     if (!stands(facts) || !claims(masked.substring(0, factsEnd)).isEmpty()) {
       return null;
@@ -317,9 +342,8 @@ final class PurposeConformity {
 
   /** Whether {@code facts} state something on their own, so the sentence can end with them. */
   private static boolean stands(String facts) {
-    return LETTER.matcher(facts).find()
-        && !DANGLING.matcher(facts).find()
-        && balanced(withoutCodeSpans(facts));
+    var masked = withoutCodeSpans(facts);
+    return LETTER.matcher(masked).find() && !DANGLING.matcher(masked).find() && balanced(masked);
   }
 
   /** Whether every parenthesis in {@code text} opens before it closes and none is left open. */
