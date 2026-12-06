@@ -15,6 +15,7 @@
  */
 package dev.thiagogonzaga.thrillhousebot.review;
 
+import static dev.thiagogonzaga.thrillhousebot.github.ReviewLanguage.ENGLISH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -600,8 +601,49 @@ class FindingBasisTest {
             "The CI check \"test (conclusion: failure)\" fails and the linked issue #42 requires"
                 + " 'Reject negative values'.");
 
-    assertEquals("Grounded in linked issue", basis.provenance(verified, linkedIssue));
-    assertEquals("", basis.provenance(finding("desc"), linkedIssue));
+    assertEquals("Grounded in linked issue", basis.provenance(verified, linkedIssue, ENGLISH));
+    assertEquals("", basis.provenance(finding("desc"), linkedIssue, ENGLISH));
+  }
+
+  /** #1653: the cue reads a Portuguese citation only in a pt-BR review. */
+  @Test
+  void provenanceReadsAPortugueseCitationInAPortugueseReview() {
+    var linkedIssue =
+        """
+        Issues this pull request is linked to: #42
+
+        ### Issue #42: Limite
+        - [ ] Rejeitar valores negativos
+        """;
+    var cited = finding("A issue vinculada #42 exige 'Rejeitar valores negativos'.");
+
+    assertEquals(
+        "Grounded in linked issue",
+        basis.provenance(
+            cited, linkedIssue, dev.thiagogonzaga.thrillhousebot.github.ReviewLanguage.PT_BR));
+    assertEquals("", basis.provenance(cited, linkedIssue, ENGLISH));
+  }
+
+  /** #1653: the orchestrator's cue reads the review's language from the context. */
+  @Test
+  void theOrchestratorsCueReadsTheLanguageOfTheContext() {
+    var linkedIssue =
+        """
+        Issues this pull request is linked to: #42
+
+        ### Issue #42: Limite
+        - [ ] Rejeitar valores negativos
+        """;
+    var cited = finding("A issue vinculada #42 exige 'Rejeitar valores negativos'.");
+
+    assertEquals(
+        "Grounded in linked issue",
+        ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty("pt-BR"))
+            .apply(cited));
+    assertEquals(
+        "",
+        ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty(""))
+            .apply(cited));
   }
 
   // #1662: the scan's own line in the description already names it as the source, so the posted
@@ -620,13 +662,14 @@ class FindingBasisTest {
 
     var posted =
         new SuggestionFormatter()
-            .formatReviewComment(scanFinding, false, 1, basis.provenance(scanFinding, ""));
+            .formatReviewComment(
+                scanFinding, false, 1, basis.provenance(scanFinding, "", ENGLISH));
 
     assertEquals(1, posted.split("deterministic security scan", -1).length - 1, posted);
     assertTrue(posted.contains(SecurityScan.PROVENANCE), posted);
     assertTrue(SecurityScan.raisedByScan(scanFinding.title(), scanFinding.description()));
-    assertEquals("", basis.provenance(scanFinding, ""));
-    assertEquals("", basis.provenance(null, ""));
+    assertEquals("", basis.provenance(scanFinding, "", ENGLISH));
+    assertEquals("", basis.provenance(null, "", ENGLISH));
   }
 
   // A mention of the issue that quotes nothing of it could not be held to it, so it is not
@@ -642,7 +685,7 @@ class FindingBasisTest {
         """;
     var mentioning = finding("The linked issue is about limits.");
 
-    assertEquals("", basis.provenance(mentioning, linkedIssue));
+    assertEquals("", basis.provenance(mentioning, linkedIssue, ENGLISH));
   }
 
   @Test
@@ -650,11 +693,11 @@ class FindingBasisTest {
     var otherFile =
         new Finding(RiskLevel.LOW, "other/B.java", 10, "Title", "plain desc", null, null);
 
-    assertEquals("", basis.provenance(otherFile, null));
-    assertEquals("", basis.provenance(otherFile, ""));
+    assertEquals("", basis.provenance(otherFile, null, ENGLISH));
+    assertEquals("", basis.provenance(otherFile, "", ENGLISH));
     assertEquals(
         "",
         basis.provenance(
-            new Finding(RiskLevel.LOW, null, 10, "Title", "plain desc", null, null), ""));
+            new Finding(RiskLevel.LOW, null, 10, "Title", "plain desc", null, null), "", ENGLISH));
   }
 }

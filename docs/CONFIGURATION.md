@@ -109,7 +109,7 @@ Prices used for cost tracking, keyed by model name (the `AI_MODEL` value) like t
 | `GITHUB_OAUTH_URL`<br>`thrillhousebot.dashboard.github.oauth-url` | Base URL of GitHub's OAuth endpoints. Unset, it is `GITHUB_URL` followed by `/login/oauth`: `https://github.com/login/oauth`, or the same path on the other host. It must be `https`. | string | _(none)_ |
 | `THRILLHOUSEBOT_DASHBOARD_GITHUB_REDIRECT_URI`<br>`thrillhousebot.dashboard.github.redirect-uri` | OAuth callback URL registered on the GitHub App; follows `DASHBOARD_URL`. | string | `${DASHBOARD_URL}/api/auth/callback` |
 | `DASHBOARD_REASONING_STREAM_ENABLED`<br>`thrillhousebot.dashboard.reasoning-stream-enabled` | Streams the review call's reasoning to the dashboard's live activity page (#66), apart from its output. Only a provider that returns its reasoning as `reasoning_content` on the OpenAI-compatible stream sends any. Off by default: the reasoning can quote the reviewed code, and it is shown to every dashboard user who may read the repository. | boolean | `false` |
-| `DASHBOARD_URL`<br>`thrillhousebot.dashboard.url` | Public dashboard URL, used for the OAuth callback and the session links posted to GitHub. | string | `http://localhost:8080` |
+| `DASHBOARD_URL`<br>`thrillhousebot.dashboard.url` | Public dashboard URL, used for the OAuth callback and the session links posted to GitHub and in notifications. While it is unset or names a loopback or unspecified host, no session link is posted. | string | `http://localhost:8080` |
 
 ## `thrillhousebot.findings`
 
@@ -223,7 +223,7 @@ Prices used for cost tracking, keyed by model name (the `AI_MODEL` value) like t
 
 | Variable | Description | Type | Default |
 |---|---|---|---|
-| `REVIEW_DIAGRAM_ENABLED`<br>`thrillhousebot.review.diagram.enabled` | Add a Mermaid control-flow diagram to the summary. | boolean | `true` |
+| `REVIEW_DIAGRAM_ENABLED`<br>`thrillhousebot.review.diagram.enabled` | Add a Mermaid control-flow diagram to the summary. | boolean | `false` |
 
 ## `thrillhousebot.review.fix`
 
@@ -318,7 +318,7 @@ Prices used for cost tracking, keyed by model name (the `AI_MODEL` value) like t
 |---|---|---|---|
 | `REVIEW_SUMMARY_COLLAPSE_ENABLED`<br>`thrillhousebot.review.summary-collapse.enabled` | Fold the change totals, the changed-files table and the previous-findings counts, and the risk table when there is no critical or high finding. | boolean | `true` |
 | `REVIEW_SUMMARY_OPEN_SECTIONS`<br>`thrillhousebot.review.summary-collapse.open-sections` | Comma-separated section keys that start expanded (`<details open>`) even when `summary-collapse.enabled=true`. Supported keys: `changes-overview`, `changed-files`, `risk-assessment`, `previous-findings`, `double-check`, and `what-checked`. Parsed case-insensitively with whitespace trimmed; unknown or blank entries are ignored. | list | _(none)_ |
-| `REVIEW_SUMMARY_WALKTHROUGH_MAX_FILES`<br>`thrillhousebot.review.summary-collapse.walkthrough-max-files` | Maximum number of changed files for which the Changed Files walkthrough table is rendered. When greater than `0` and the changed-file count exceeds this limit, the table is omitted and replaced with a one-line note. `0` (the default) disables the cap. | integer | `0` |
+| `REVIEW_SUMMARY_WALKTHROUGH_MAX_FILES`<br>`thrillhousebot.review.summary-collapse.walkthrough-max-files` | Maximum number of changed files for which the Changed Files walkthrough table is rendered. When greater than `0` and the pull request's changed-file count (the total in Changes Overview, including files that were not reviewed) exceeds this limit, the table is omitted and replaced with a one-line note that gives that count. `0` (the default) disables the cap. | integer | `0` |
 
 ## `thrillhousebot.review.summary-ribbon`
 
