@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.thiagogonzaga.thrillhousebot.review.ai.CodeSpans;
 import dev.thiagogonzaga.thrillhousebot.review.ai.ReviewResponse;
 import java.util.Arrays;
 import java.util.Collections;
@@ -264,7 +265,7 @@ class SummaryRibbonTest {
     // of the quote has to sit inside a closed span, or the excerpt would show an open one.
     var backticks = quote.chars().filter(c -> c == '`').count();
     var inSpans =
-        EvidenceText.spans(quote).stream()
+        CodeSpans.spans(quote).stream()
             .mapToLong(span -> (span.content() - span.start()) + (span.end() - span.contentEnd()))
             .sum();
     assertEquals(backticks, inSpans, quote);
