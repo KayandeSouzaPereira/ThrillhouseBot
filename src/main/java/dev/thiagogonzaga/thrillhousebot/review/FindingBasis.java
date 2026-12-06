@@ -105,10 +105,11 @@ final class FindingBasis implements FindingVerificationService.Outcomes {
    * ""}: what {@link #render} and the description do not state. The verifier's verdict, the failing
    * check cited and the scoped rules are the Basis block's own lines, and a scan finding's
    * description keeps the scan's own line ({@link SecurityScan#PROVENANCE}) visible, so the cue
-   * names only a linked issue the finding quotes or names a criterion of, when the issue holds it.
+   * names only a linked issue the finding quotes or names a criterion of, when the issue holds it,
+   * read in the review's {@code language}.
    */
-  String provenance(Finding finding, String linkedIssues) {
-    return finding != null && LinkedIssueCitations.citesLinkedIssue(finding, linkedIssues)
+  String provenance(Finding finding, String linkedIssues, String language) {
+    return finding != null && LinkedIssueCitations.citesLinkedIssue(finding, linkedIssues, language)
         ? "Grounded in linked issue"
         : "";
   }
