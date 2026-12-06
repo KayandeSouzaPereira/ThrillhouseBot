@@ -15,6 +15,8 @@
  */
 package dev.thiagogonzaga.thrillhousebot.review;
 
+import static dev.thiagogonzaga.thrillhousebot.github.ReviewLanguage.ENGLISH;
+import static dev.thiagogonzaga.thrillhousebot.github.ReviewLanguage.PT_BR;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -140,10 +142,32 @@ class LinkedIssueCitationsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"quoted", "unquoted", "absent-quote", "adjacent-apostrophe"})
+  @ValueSource(
+      strings = {
+        "quoted",
+        "unquoted",
+        "absent-quote",
+        "adjacent-apostrophe",
+        "pt-quoted",
+        "pt-unquoted",
+        "pt-absent-quote",
+        "pt-conjunction",
+        "pt-question"
+      })
   void citationPassReadsInputABoundedNumberOfTimes(String shape) {
     var unit =
         switch (shape) {
+          case "pt-quoted" ->
+              "O critério da issue exige 'Annual-plan subscribers are charged only in their"
+                  + " renewal month'. ";
+          case "pt-unquoted" ->
+              "O critério de aceitação de annual-plan subscribers renewal month falta; ";
+          case "pt-absent-quote" -> "A issue vinculada trata de cobrança. ";
+          // Only Portuguese clause ends: each search for an English one would read to the end.
+          case "pt-conjunction" -> "critérios de aceite mas ";
+          // English cues right after a "?" with no blank: one sentence to SENTENCE_END, many
+          // starts.
+          case "pt-question" -> "?acceptance criterion zz";
           case "quoted" ->
               "Issue #228 requires 'Annual-plan subscribers are charged only in their renewal month'. ";
           case "unquoted" ->
@@ -155,11 +179,15 @@ class LinkedIssueCitationsTest {
     var text =
         new CountedText(
             (shape.equals("adjacent-apostrophe") ? "'opening " : "") + unit.repeat(2_000));
-    var citations = LinkedIssueCitations.citationsInFoldedText(text, TWO_ISSUES);
+    var citations =
+        LinkedIssueCitations.citationsInFoldedText(
+            text, TWO_ISSUES, shape.startsWith("pt-") ? PT_BR : ENGLISH);
 
     assertEquals(2_000, citations.size());
     var expected =
-        shape.equals("absent-quote")
+        shape.endsWith("absent-quote")
+                || shape.equals("pt-conjunction")
+                || shape.equals("pt-question")
             ? LinkedIssueCitations.Verdict.UNJUDGED
             : LinkedIssueCitations.Verdict.MATCHED;
     assertTrue(citations.stream().allMatch(citation -> citation.verdict() == expected));
@@ -180,7 +208,8 @@ class LinkedIssueCitationsTest {
                         "Independent bug",
                         first
                             + ", and the acceptance criterion for annual-plan subscribers renewal month is missing.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
     assertEquals(first + ".", held.description());
     assertEquals("medium", held.confidence());
   }
@@ -192,7 +221,9 @@ class LinkedIssueCitationsTest {
     var held =
         only(
             LinkedIssueCitations.apply(
-                responseOf(finding("low", "low", "Independent bug", description)), TWO_ISSUES));
+                responseOf(finding("low", "low", "Independent bug", description)),
+                TWO_ISSUES,
+                ENGLISH));
     assertTrue(held.description().startsWith("Issue #231 is referenced in the metadata"));
     assertFalse(held.description().contains("invented policy"));
     assertFalse(held.description().contains("annual-plan"));
@@ -213,7 +244,8 @@ class LinkedIssueCitationsTest {
                         "low",
                         "Independent bug",
                         "Issue #228 states 'First sentence. Issue #231 does not govern billing' per the acceptance criterion for instant refunds. The charge loop aborts.")),
-                issues));
+                issues,
+                ENGLISH));
     assertEquals("Issue #228 states 'First sentence. The charge loop aborts.", held.description());
     assertEquals("medium", held.confidence());
   }
@@ -229,7 +261,7 @@ class LinkedIssueCitationsTest {
             "The linked issue #228 states "
                 + preceding
                 + "'Annual-plan subscribers are charged only in their renewal month'.");
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES, ENGLISH)));
   }
 
   @ParameterizedTest
@@ -246,7 +278,8 @@ class LinkedIssueCitationsTest {
                         "The linked issue #228 states "
                             + preceding
                             + "'Annual-plan\rsubscribers are charged only in their renewal month'.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
     assertEquals("medium", held.confidence());
   }
 
@@ -255,7 +288,8 @@ class LinkedIssueCitationsTest {
     var citations =
         LinkedIssueCitations.citationsInFoldedText(
             "Issue #231 mentioned 'unclosed \"billing\" the acceptance criterion for annual-plan subscribers renewal month is missing.",
-            TWO_ISSUES);
+            TWO_ISSUES,
+            ENGLISH);
     assertEquals(
         List.of(LinkedIssueCitations.Verdict.UNMATCHED, LinkedIssueCitations.Verdict.MATCHED),
         citations.stream().map(LinkedIssueCitations.Citation::verdict).toList());
@@ -276,7 +310,7 @@ class LinkedIssueCitationsTest {
   void emptyIncompleteAndNewlineCrossingQuotesDoNotEstablishACriterion(String passage) {
     var finding =
         finding("low", "low", "Independent bug", "The linked issue #228 states " + passage + ".");
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES, ENGLISH)));
   }
 
   @ParameterizedTest
@@ -286,7 +320,8 @@ class LinkedIssueCitationsTest {
     var citations =
         LinkedIssueCitations.citationsInFoldedText(
             lead + "acceptance criterion for annual-plan subscribers renewal month is missing.",
-            TWO_ISSUES);
+            TWO_ISSUES,
+            ENGLISH);
     assertEquals(
         List.of(LinkedIssueCitations.Verdict.MATCHED),
         citations.stream().map(LinkedIssueCitations.Citation::verdict).toList());
@@ -299,7 +334,7 @@ class LinkedIssueCitationsTest {
     var held =
         only(
             LinkedIssueCitations.apply(
-                responseOf(finding("low", "low", title, description)), TWO_ISSUES));
+                responseOf(finding("low", "low", title, description)), TWO_ISSUES, ENGLISH));
     assertEquals(description, held.description());
     assertEquals("medium", held.confidence());
   }
@@ -369,7 +404,8 @@ class LinkedIssueCitationsTest {
                         "high",
                         "Declined charges throw and abort the whole billing run",
                         KOTLIN_DECLINED)),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals(
         "In production the else branch is unreachable. This directly contradicts the PR claim"
@@ -389,7 +425,7 @@ class LinkedIssueCitationsTest {
                 "Acceptance criterion 'refunds' readings rejected is not implemented anywhere",
                 "Nothing in validator.c rejects them."));
 
-    assertTrue(LinkedIssueCitations.apply(response, C_231).findings().isEmpty());
+    assertTrue(LinkedIssueCitations.apply(response, C_231, ENGLISH).findings().isEmpty());
   }
 
   @Test
@@ -402,7 +438,7 @@ class LinkedIssueCitationsTest {
                 "Refunds are never issued",
                 "The linked issue states: 'Refunds are issued within a day of a declined charge'."));
 
-    assertTrue(LinkedIssueCitations.apply(response, KOTLIN_228).findings().isEmpty());
+    assertTrue(LinkedIssueCitations.apply(response, KOTLIN_228, ENGLISH).findings().isEmpty());
   }
 
   @Test
@@ -417,7 +453,8 @@ class LinkedIssueCitationsTest {
                         "Admin endpoints have no authentication",
                         "Neither handler checks any header. The linked issue states: 'Admins sign"
                             + " in with a password'. Anyone can trigger a billing run.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals(
         "Neither handler checks any header. Anyone can trigger a billing run.", held.description());
@@ -431,7 +468,7 @@ class LinkedIssueCitationsTest {
             + " Neither handler checks any header.";
     var finding = finding("high", "high", "Admin endpoints have no authentication", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH)));
   }
 
   @Test
@@ -441,7 +478,8 @@ class LinkedIssueCitationsTest {
         only(
             LinkedIssueCitations.apply(
                 responseOf(finding("high", "high", title, "Neither handler checks any header.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals(title, held.title());
   }
@@ -458,7 +496,9 @@ class LinkedIssueCitationsTest {
     var held =
         only(
             LinkedIssueCitations.apply(
-                responseOf(finding("low", "low", "Readings are accepted", description)), C_231));
+                responseOf(finding("low", "low", "Readings are accepted", description)),
+                C_231,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
@@ -469,7 +509,7 @@ class LinkedIssueCitationsTest {
     var description = "This breaks the acceptance criterion for refunds.";
     var finding = finding("high", "high", "Refund path throws", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH)));
   }
 
   @Test
@@ -478,7 +518,7 @@ class LinkedIssueCitationsTest {
         "The linked issue #228 is about billing. The comment reads 'charges are retried hourly'.";
     var finding = finding("low", "high", "Comment is stale", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH)));
   }
 
   @Test
@@ -486,7 +526,7 @@ class LinkedIssueCitationsTest {
     var description = "Issue #999 says 'refunds are instant', which is unrelated.";
     var finding = finding("low", "high", "Stale reference", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH)));
   }
 
   @Test
@@ -500,7 +540,8 @@ class LinkedIssueCitationsTest {
                         "high",
                         "Charges run twice",
                         "Invoices are not checked, and issue #228 says 'refunds are instant'.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals("Invoices are not checked.", held.description());
   }
@@ -518,7 +559,8 @@ class LinkedIssueCitationsTest {
                         "The gateway charges the plan's list price twice per period because the"
                             + " linked issue's 'refunds are instant' criterion was never"
                             + " implemented.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals("Charges run twice", held.title());
     assertEquals("The gateway charges the plan's list price twice per period.", held.description());
@@ -536,7 +578,8 @@ class LinkedIssueCitationsTest {
                         "Charges run twice",
                         "The code reads 'charge and record' and the acceptance criterion for"
                             + " instant refunds.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals("The code reads 'charge and record'.", held.description());
   }
@@ -556,7 +599,8 @@ class LinkedIssueCitationsTest {
                         "Acceptance criterion 'future' readings rejected is not implemented"
                             + " anywhere",
                         "validate_reading never compares the timestamp with the host clock.")),
-                C_231));
+                C_231,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
@@ -576,7 +620,8 @@ class LinkedIssueCitationsTest {
                         "The linked issue states: \"A tray scan with more than 96 tubes is"
                             + " rejected as a whole with HTTP 413 and nothing from it is queued.\""
                             + " The code stops after 96.")),
-                ZIG_229));
+                ZIG_229,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("high", held.confidence());
@@ -590,7 +635,7 @@ class LinkedIssueCitationsTest {
             + " issue #225's 'at most 40 kg per cart'.";
     var finding = finding("low", "low", "Comment states a 25 kg cart cap", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225, ENGLISH)));
   }
 
   @Test
@@ -601,7 +646,7 @@ class LinkedIssueCitationsTest {
             + " 'at most 40 kg per cart' requires.";
     var finding = finding("low", "low", "Comment states a 25 kg cart cap", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225, ENGLISH)));
 
     // The clause ends at its comma: "not" in the next clause is about the comment, not the code.
     var commented =
@@ -611,7 +656,7 @@ class LinkedIssueCitationsTest {
             "Comment states a 25 kg cart cap",
             "The code reads 40000 grams, which the linked issue #225's 'at most 40 kg per cart'"
                 + " requires, but the comment does not say so.");
-    assertSame(commented, only(LinkedIssueCitations.apply(responseOf(commented), GO_225)));
+    assertSame(commented, only(LinkedIssueCitations.apply(responseOf(commented), GO_225, ENGLISH)));
   }
 
   @ParameterizedTest
@@ -625,7 +670,7 @@ class LinkedIssueCitationsTest {
   void anAffirmationInAnyFormIsNotRaised(String description) {
     var finding = finding("low", "low", "Comment states a 25 kg cart cap", description);
 
-    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225)));
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), GO_225, ENGLISH)));
   }
 
   @Test
@@ -640,7 +685,8 @@ class LinkedIssueCitationsTest {
                         "Carts are filled to 60 kg",
                         "The 60000 gram cap does not match the linked issue #225's 'at most 40 kg"
                             + " per cart'.")),
-                GO_225));
+                GO_225,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
   }
@@ -658,7 +704,8 @@ class LinkedIssueCitationsTest {
                         "Carts are never capped",
                         "The code does not cap carts, which the linked issue #225's 'at most 40 kg"
                             + " per cart' requires.")),
-                GO_225));
+                GO_225,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
@@ -676,7 +723,8 @@ class LinkedIssueCitationsTest {
                         "Carts are filled to 60 kg",
                         "The cap is 60000 grams, which violates the linked issue #225's 'at most"
                             + " 40 kg per cart'.")),
-                GO_225));
+                GO_225,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
@@ -694,7 +742,7 @@ class LinkedIssueCitationsTest {
                 "The linked issue's 'refunds are instant' is broken per the acceptance criterion"
                     + " for declined handling."));
 
-    assertTrue(LinkedIssueCitations.apply(response, KOTLIN_228).findings().isEmpty());
+    assertTrue(LinkedIssueCitations.apply(response, KOTLIN_228, ENGLISH).findings().isEmpty());
 
     var held =
         only(
@@ -707,7 +755,8 @@ class LinkedIssueCitationsTest {
                         "The charge loop aborts. The linked issue's 'refunds are instant' is"
                             + " broken per the acceptance criterion for declined handling. Nothing"
                             + " is retried.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
     assertEquals("The charge loop aborts. Nothing is retried.", held.description());
   }
 
@@ -723,7 +772,8 @@ class LinkedIssueCitationsTest {
                         "Duplicate charge",
                         "This violates the linked issue #228's criterion 'is not charged again"
                             + " for that period'.")),
-                KOTLIN_228));
+                KOTLIN_228,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertNull(held.confidence());
@@ -747,7 +797,8 @@ class LinkedIssueCitationsTest {
                         "The linked issue states: \"A tray scan with more than 96 tubes is"
                             + " rejected as a whole with HTTP 413 and nothing from it is queued.\""
                             + " This also breaks the linked issue's scope.")),
-                ZIG_229));
+                ZIG_229,
+                ENGLISH));
 
     assertEquals(
         "The linked issue #229 states: \"A tray scan with more than 96 tubes is rejected as a whole"
@@ -779,7 +830,8 @@ class LinkedIssueCitationsTest {
                         "The linked issue's acceptance criteria state: \"Listings with an asking"
                             + " price above 20,000 (2,000,000 cents) are rejected with a validation"
                             + " error.\" The only price check is 'if price_cents <= 0'.")),
-                python));
+                python,
+                ENGLISH));
 
     assertEquals(
         "The linked issue #223's acceptance criteria state: \"Listings with an asking price above"
@@ -792,7 +844,7 @@ class LinkedIssueCitationsTest {
   void aFindingWithNoTitleIsNotDroppedForIt() {
     var finding = finding("high", "high", null, "The linked issue states the rule.");
 
-    var held = only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228));
+    var held = only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH));
 
     assertNull(held.title());
     assertEquals("The linked issue #228 states the rule.", held.description());
@@ -805,7 +857,7 @@ class LinkedIssueCitationsTest {
             + " month'.";
     var finding = finding("high", "high", "Annual plans charged monthly", description);
 
-    var held = only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES));
+    var held = only(LinkedIssueCitations.apply(responseOf(finding), TWO_ISSUES, ENGLISH));
 
     assertEquals(description, held.description());
   }
@@ -820,7 +872,9 @@ class LinkedIssueCitationsTest {
             "Issue #228's acceptance criterion for rejecting negative litre readings is unmet.")) {
       var response =
           LinkedIssueCitations.apply(
-              responseOf(finding("low", "low", "Wrong criterion", description)), TWO_ISSUES);
+              responseOf(finding("low", "low", "Wrong criterion", description)),
+              TWO_ISSUES,
+              ENGLISH);
       assertEquals(List.of(), response.findings(), description);
     }
     var held =
@@ -832,7 +886,8 @@ class LinkedIssueCitationsTest {
                         "low",
                         "Negative readings accepted",
                         "This violates issue #231's '" + criterion + "'.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
   }
@@ -848,7 +903,8 @@ class LinkedIssueCitationsTest {
                         "low",
                         "Validator accepts bad input",
                         "The validator never checks the sign, and the linked issue #228 requires 'Readings with a negative litre value are rejected with reason `negative`'.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
     assertEquals("The validator never checks the sign.", held.description());
     assertEquals("low", held.risk());
     assertEquals("low", held.confidence());
@@ -863,7 +919,7 @@ class LinkedIssueCitationsTest {
                 "low",
                 "Issue #228's acceptance criterion for rejecting negative litre readings is unmet",
                 "The validator never checks the sign."));
-    assertTrue(LinkedIssueCitations.apply(response, TWO_ISSUES).findings().isEmpty());
+    assertTrue(LinkedIssueCitations.apply(response, TWO_ISSUES, ENGLISH).findings().isEmpty());
   }
 
   @Test
@@ -874,7 +930,8 @@ class LinkedIssueCitationsTest {
         only(
             LinkedIssueCitations.apply(
                 responseOf(finding("high", "high", "Annual plans charged monthly", description)),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
     assertEquals(
         "Issue #228 requires 'Annual-plan subscribers are charged only in their renewal month'.",
         held.description());
@@ -883,7 +940,9 @@ class LinkedIssueCitationsTest {
     assertEquals(
         unnamed,
         only(LinkedIssueCitations.apply(
-                responseOf(finding("high", "high", "Two unmet criteria", unnamed)), TWO_ISSUES))
+                responseOf(finding("high", "high", "Two unmet criteria", unnamed)),
+                TWO_ISSUES,
+                ENGLISH))
             .description());
   }
 
@@ -892,7 +951,8 @@ class LinkedIssueCitationsTest {
     var wrong = "Issue #228's acceptance criterion for rejecting negative litre readings is unmet.";
     var right = "Issue #231's acceptance criterion for rejecting negative litre readings is unmet.";
     assertEquals(
-        List.of(right), LinkedIssueCitations.screenGaps(List.of(wrong, right), TWO_ISSUES));
+        List.of(right),
+        LinkedIssueCitations.screenGaps(List.of(wrong, right), TWO_ISSUES, ENGLISH));
   }
 
   @Test
@@ -901,7 +961,9 @@ class LinkedIssueCitationsTest {
         "The linked issue #999 requires 'Readings with a negative litre value are rejected with reason `negative`'.";
     assertTrue(
         LinkedIssueCitations.apply(
-                responseOf(finding("low", "low", "Unknown criterion", description)), TWO_ISSUES)
+                responseOf(finding("low", "low", "Unknown criterion", description)),
+                TWO_ISSUES,
+                ENGLISH)
             .findings()
             .isEmpty());
     var plural =
@@ -910,7 +972,8 @@ class LinkedIssueCitationsTest {
         "medium",
         only(LinkedIssueCitations.apply(
                 responseOf(finding("low", "low", "Annual plans charged monthly", plural)),
-                TWO_ISSUES))
+                TWO_ISSUES,
+                ENGLISH))
             .confidence());
   }
 
@@ -927,7 +990,8 @@ class LinkedIssueCitationsTest {
         description,
         only(LinkedIssueCitations.apply(
                 responseOf(finding("high", "high", "Annual plans charged monthly", description)),
-                issues))
+                issues,
+                ENGLISH))
             .description());
   }
 
@@ -944,7 +1008,8 @@ class LinkedIssueCitationsTest {
                         "Plans are billed every month, and the linked issues state 'refunds are"
                             + " instant'. The linked issues ask for 'Annual-plan subscribers are"
                             + " charged only in their renewal month'.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
 
     assertEquals(
         "Plans are billed every month. The linked issues ask for 'Annual-plan subscribers are"
@@ -965,7 +1030,8 @@ class LinkedIssueCitationsTest {
         only(
             LinkedIssueCitations.apply(
                 responseOf(finding("low", "low", "Annual plans charged monthly", description)),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
 
     assertEquals("medium", held.risk());
     assertEquals("medium", held.confidence());
@@ -983,7 +1049,8 @@ class LinkedIssueCitationsTest {
                         "Charges run twice",
                         "Invoices are not checked, and issues #228 and #231 say 'refunds are"
                             + " instant'.")),
-                TWO_ISSUES));
+                TWO_ISSUES,
+                ENGLISH));
 
     assertEquals("Invoices are not checked.", held.description());
   }
@@ -993,17 +1060,17 @@ class LinkedIssueCitationsTest {
     assertEquals(
         "the linked issue #228 and the linked issue (#228)",
         LinkedIssueCitations.named(
-            "the linked issue #228 and the linked issue (#228)", List.of("#228")));
+            "the linked issue #228 and the linked issue (#228)", List.of("#228"), false));
     assertEquals(
         "the linked issues say so",
-        LinkedIssueCitations.named("the linked issues say so", List.of("#228")));
+        LinkedIssueCitations.named("the linked issues say so", List.of("#228"), false));
   }
 
   @Test
   void aNullTitleOrDescriptionIsKeptNull() {
     var finding = finding("high", "high", "Linked issue left unnamed", null);
 
-    var held = only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228));
+    var held = only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, ENGLISH));
 
     assertEquals("Linked issue #228 left unnamed", held.title());
     assertNull(held.description());
@@ -1021,20 +1088,20 @@ class LinkedIssueCitationsTest {
                 "Acceptance criterion 'refunds' is not implemented",
                 "The linked issue states: 'Refunds are instant'."));
 
-    assertSame(response, LinkedIssueCitations.apply(response, ""));
-    assertSame(response, LinkedIssueCitations.apply(response, null));
+    assertSame(response, LinkedIssueCitations.apply(response, "", ENGLISH));
+    assertSame(response, LinkedIssueCitations.apply(response, null, ENGLISH));
     var gaps = List.of("The linked issue asks for 'refunds are instant'.");
-    assertSame(gaps, LinkedIssueCitations.screenGaps(gaps, ""));
+    assertSame(gaps, LinkedIssueCitations.screenGaps(gaps, "", ENGLISH));
   }
 
   @Test
   void aResponseWithNoFindingsOrNothingToChangeIsReturnedAsIs() {
     var empty = responseOf();
-    assertSame(empty, LinkedIssueCitations.apply(empty, KOTLIN_228));
+    assertSame(empty, LinkedIssueCitations.apply(empty, KOTLIN_228, ENGLISH));
 
     var plain = responseOf(finding("high", "high", "Off-by-one", "The loop skips the last row."));
-    assertSame(plain, LinkedIssueCitations.apply(plain, KOTLIN_228));
-    assertSame(List.of(), LinkedIssueCitations.screenGaps(List.of(), KOTLIN_228));
+    assertSame(plain, LinkedIssueCitations.apply(plain, KOTLIN_228, ENGLISH));
+    assertSame(List.of(), LinkedIssueCitations.screenGaps(List.of(), KOTLIN_228, ENGLISH));
   }
 
   // The Description vs. Implementation bullets.
@@ -1046,14 +1113,14 @@ class LinkedIssueCitationsTest {
         "Linked issue #225: POST /batches rejects requests with more than 1,000 orders with HTTP"
             + " 413 — no changed file declares such a limit in handleCreateBatches.";
 
-    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), GO_225));
+    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), GO_225, ENGLISH));
   }
 
   @Test
   void aLinkedIssueBulletWhoseCriterionTheIssueDoesNotHoldIsDropped() {
     var gap = "Linked issue #228: declined charges mark the subscriber past_due — not handled.";
 
-    assertEquals(List.of(), LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228));
+    assertEquals(List.of(), LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228, ENGLISH));
   }
 
   @Test
@@ -1063,21 +1130,22 @@ class LinkedIssueCitationsTest {
     var misquoted = "Linked issue #231: 'rejected with reason `stale`' — nothing rejects them.";
 
     assertEquals(
-        List.of(held), LinkedIssueCitations.screenGaps(List.of(held, misquoted), TWO_ISSUES));
+        List.of(held),
+        LinkedIssueCitations.screenGaps(List.of(held, misquoted), TWO_ISSUES, ENGLISH));
   }
 
   @Test
   void aLinkedIssueBulletNamingAnIssueNotLinkedIsHeldToEveryIssue() {
     var gap = "Linked issue #5: annual-plan subscribers charged only in their renewal month.";
 
-    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), TWO_ISSUES));
+    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), TWO_ISSUES, ENGLISH));
   }
 
   @Test
   void aLinkedIssueBulletTooShortToJudgeIsKept() {
     var gap = "Linked issue #228: refunds — missing.";
 
-    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228));
+    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228, ENGLISH));
   }
 
   @Test
@@ -1090,7 +1158,7 @@ class LinkedIssueCitationsTest {
 
     assertEquals(
         List.of("The description promises past_due handling."),
-        LinkedIssueCitations.screenGaps(gaps, KOTLIN_228));
+        LinkedIssueCitations.screenGaps(gaps, KOTLIN_228, ENGLISH));
   }
 
   @Test
@@ -1098,7 +1166,9 @@ class LinkedIssueCitationsTest {
     assertEquals(
         List.of("The description omits the linked issue #228's renewal month."),
         LinkedIssueCitations.screenGaps(
-            List.of("The description omits the linked issue's renewal month."), KOTLIN_228));
+            List.of("The description omits the linked issue's renewal month."),
+            KOTLIN_228,
+            ENGLISH));
   }
 
   @Test
@@ -1140,7 +1210,7 @@ class LinkedIssueCitationsTest {
         List.of(gap),
         assertTimeoutPreemptively(
             Duration.ofSeconds(10),
-            () -> LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228)));
+            () -> LinkedIssueCitations.screenGaps(List.of(gap), KOTLIN_228, ENGLISH)));
   }
 
   @Test
@@ -1176,13 +1246,425 @@ class LinkedIssueCitationsTest {
             null);
     var plain = new Finding(RiskLevel.MEDIUM, "Billing.java", 5, null, "   ", null, null);
 
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(unjudged, TWO_ISSUES));
-    assertTrue(LinkedIssueCitations.citesLinkedIssue(inDescription, TWO_ISSUES));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(unmatched, TWO_ISSUES));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(plain, TWO_ISSUES));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(null, TWO_ISSUES));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(inDescription, null));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(inDescription, " "));
-    assertFalse(LinkedIssueCitations.citesLinkedIssue(inDescription, "no issue header here"));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(unjudged, TWO_ISSUES, ENGLISH));
+    assertTrue(LinkedIssueCitations.citesLinkedIssue(inDescription, TWO_ISSUES, ENGLISH));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(unmatched, TWO_ISSUES, ENGLISH));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(plain, TWO_ISSUES, ENGLISH));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(null, TWO_ISSUES, ENGLISH));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(inDescription, null, ENGLISH));
+    assertFalse(LinkedIssueCitations.citesLinkedIssue(inDescription, " ", ENGLISH));
+    assertFalse(
+        LinkedIssueCitations.citesLinkedIssue(inDescription, "no issue header here", ENGLISH));
+  }
+
+  // review.language: pt-BR (#1653): the finding's prose is Portuguese, the issue may be either.
+
+  /** A Portuguese issue, as the linked-issue section renders it. */
+  private static final String PT_113 =
+      """
+      Issues this pull request is linked to: #113
+
+      ### Issue #113: Limite de anúncios do marketplace
+      Linked by: closing keyword in the PR body
+      Acceptance criteria (from the issue):
+      - [ ] Cada vendedor pode publicar no máximo 8 anúncios ativos.
+      - [ ] Anúncios expiram após 30 dias sem renovação.
+      """;
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "A issue vinculada exige 'anúncios pagos ficam no topo da busca'.",
+        "O critério de aceitação 'anúncios pagos ficam no topo da busca' não foi implementado.",
+        "Os critérios de aceite exigem 'anúncios pagos ficam no topo da busca'.",
+        "O critério da issue exige 'anúncios pagos ficam no topo da busca'.",
+        "O critério de aceitação de destaque pago para lojas premium não foi atendido."
+      })
+  void aPortugueseFindingRestingOnACriterionTheIssueDoesNotHoldIsDropped(String description) {
+    var response = responseOf(finding("low", "low", "Destaque pago ausente", description));
+
+    assertTrue(
+        LinkedIssueCitations.apply(response, PT_113, PT_BR).findings().isEmpty(), description);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "O cadastro aceita o nono anúncio, mas a issue vinculada exige 'no máximo 8 anúncios"
+            + " ativos'.",
+        "O critério de aceitação 'no máximo 8 anúncios ativos' não é aplicado no cadastro.",
+        "O código não atende à issue vinculada: 'no máximo 8 anúncios ativos'.",
+        "O cadastro não limita os anúncios, o que a issue vinculada exige: 'no máximo 8 anúncios"
+            + " ativos'.",
+        "O critério de aceitação de no máximo 8 anúncios ativos por vendedor não foi atendido."
+      })
+  void aPortugueseFindingReportingAnUnmetCriterionIsRaisedOntoAThread(String description) {
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(finding("low", "low", "Limite de anúncios ignorado", description)),
+                PT_113,
+                PT_BR));
+
+    assertEquals("medium", held.risk(), description);
+    assertEquals("medium", held.confidence(), description);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "O limite atende à issue vinculada #113: 'no máximo 8 anúncios ativos'.",
+        "O cadastro recusa o nono anúncio, como a issue vinculada #113 exige: 'no máximo 8"
+            + " anúncios ativos'.",
+        "O cadastro recusa o nono anúncio, de acordo com o critério de aceitação 'no máximo 8"
+            + " anúncios ativos'."
+      })
+  void aPortugueseFindingSayingTheCodeMeetsACriterionIsNotRaised(String description) {
+    var finding = finding("low", "low", "Comentário desatualizado", description);
+
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), PT_113, PT_BR)));
+  }
+
+  @Test
+  void aPortugueseCitationJoinedBySubordinatorLosesOnlyItsClause() {
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(
+                    finding(
+                        "high",
+                        "high",
+                        "Limite de anúncios ignorado",
+                        "O cadastro aceita o nono anúncio porque a issue vinculada exige"
+                            + " 'anúncios pagos ficam no topo'. O teto nunca é lido.")),
+                PT_113,
+                PT_BR));
+
+    assertEquals("O cadastro aceita o nono anúncio. O teto nunca é lido.", held.description());
+  }
+
+  @Test
+  void aPortugueseNamedCriterionEndsAtItsContrastiveConjunction() {
+    // "mas" ends the clause naming the criterion, so the words after it are not judged with it.
+    var description =
+        "Falta o critério de aceitação de no máximo 8 anúncios ativos por vendedor mas o cadastro"
+            + " grava destaque pago premium automático.";
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(finding("low", "low", "Limite de anúncios ignorado", description)),
+                PT_113,
+                PT_BR));
+
+    assertEquals(description, held.description());
+    assertEquals("medium", held.confidence());
+  }
+
+  @Test
+  void thePortugueseLinkedIssueNamesItsNumber() {
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(
+                    finding(
+                        "low",
+                        "low",
+                        "Limite de anúncios ignorado",
+                        "O teto de anúncios descrito na issue vinculada nunca é lido.")),
+                PT_113,
+                PT_BR));
+
+    assertEquals(
+        "O teto de anúncios descrito na issue vinculada #113 nunca é lido.", held.description());
+  }
+
+  @Test
+  void anEnglishFindingIsNotReadAsAffirmingByAPortugueseVerbStem() {
+    // "implementation" is not "implementa": the code still goes against the criterion.
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(
+                    finding(
+                        "low",
+                        "low",
+                        "Annual subscribers are charged monthly",
+                        "The implementation charges every subscriber monthly while the linked"
+                            + " issue #228 states 'Annual-plan subscribers are charged only in"
+                            + " their renewal month'.")),
+                KOTLIN_228,
+                PT_BR));
+
+    assertEquals("medium", held.risk());
+    assertEquals("medium", held.confidence());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Corrige a issue relacionada ao cache de sessão.",
+        "A issue associada à fila de e-mails 'reenvia tudo' continua aberta.",
+        "Trata a issue ligada com o importador antigo."
+      })
+  void aPortugueseIssueRelatedToSomethingElseIsNotTheLinkedOne(String description) {
+    var finding = finding("low", "low", "Cache de sessão", description);
+
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), PT_113, PT_BR)));
+  }
+
+  @Test
+  void anEnglishNamedCriterionKeepsItsShortWords() {
+    // "OS" and "DoS" are content words in English, not Portuguese articles.
+    var issue =
+        """
+        Issues this pull request is linked to: #7
+
+        ### Issue #7: Hardening
+        Acceptance criteria (from the issue):
+        - [ ] The OS image survives a DoS flood.
+        """;
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(
+                    finding(
+                        "low",
+                        "low",
+                        "Image hardening",
+                        "The acceptance criterion for OS DoS is unmet.")),
+                issue,
+                PT_BR));
+
+    assertEquals("medium", held.confidence());
+  }
+
+  // A citation is judged only against an issue written in its language (L3-B0-01).
+
+  /** An English issue, as a pt-BR repository's issues often are. */
+  private static final String EN_113 =
+      """
+      Issues this pull request is linked to: #113
+
+      ### Issue #113: Marketplace listing cap
+      Acceptance criteria (from the issue):
+      - [ ] Each seller can publish at most 8 active listings.
+      """;
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "O critério de aceitação de no máximo 8 anúncios ativos por vendedor não foi atendido.",
+        "A issue vinculada exige 'cada vendedor publica no máximo 8 anúncios ativos'.",
+        "O cadastro aceita o nono anúncio porque o critério de aceitação 'cada vendedor publica no"
+            + " máximo 8 anúncios' não é lido.",
+        // A cue that names the issue by number is in no language: the text around it is.
+        "A issue #113 exige 'cada vendedor publica no máximo 8 anúncios ativos'."
+      })
+  void aPortugueseCitationOfAnEnglishIssueIsNotJudged(String description) {
+    var finding = finding("low", "low", "Limite de anúncios ignorado", description);
+
+    var held = only(LinkedIssueCitations.apply(responseOf(finding), EN_113, PT_BR));
+
+    assertEquals(
+        description.replace("issue vinculada", "issue vinculada #113"), held.description());
+    assertEquals("low", held.confidence());
+  }
+
+  @Test
+  void anEnglishCitationOfAPortugueseIssueIsNotJudged() {
+    var description = "The linked issue #113 requires 'each seller lists at most 8 ads'.";
+    var finding = finding("low", "low", "Listing cap ignored", description);
+
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), PT_113, PT_BR)));
+  }
+
+  @Test
+  void aPortugueseLinkedIssueGapOfAnEnglishIssueIsKept() {
+    var gap =
+        "Linked issue #113: limitar a 8 anúncios por vendedor — nenhum arquivo implementa o"
+            + " limite.";
+
+    assertEquals(List.of(gap), LinkedIssueCitations.screenGaps(List.of(gap), EN_113, PT_BR));
+  }
+
+  @Test
+  void aPortugueseLinkedIssueGapOfAPortugueseIssueIsStillJudged() {
+    var gap =
+        "Linked issue #113: destacar anúncios pagos de lojas premium — nenhum arquivo implementa"
+            + " o destaque.";
+
+    assertEquals(List.of(), LinkedIssueCitations.screenGaps(List.of(gap), PT_113, PT_BR));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Cada vendedor pode publicar no máximo 8 anúncios ativos, e o cadastro não deve aceitar o"
+            + " nono.",
+        "O cadastro não deve aceitar o nono anúncio quando o vendedor já tem 8."
+      })
+  void portugueseIsToldByItsFunctionWords(String text) {
+    assertEquals(ProseLanguage.PORTUGUESE, ProseLanguage.of(text), text);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Each seller can publish at most 8 active listings.",
+        "See example.com for the para and SEM notes.",
+        "The café menu and the résumé page are naïve.",
+        "Guard the listing endpoint against DoS. Reported by José.",
+        "Follow the dos and don'ts of the café queue.",
+        "The café-style queue keeps the dos list and the DAS and UMA flags.",
+        "Cada"
+      })
+  void englishOrTooLittleIsNotPortuguese(String text) {
+    assertFalse(ProseLanguage.of(text) == ProseLanguage.PORTUGUESE, text);
+  }
+
+  @Test
+  void languageDetectionReadsALongTextOnce() {
+    var text = new CountedText("Each seller can publish at most 8 active listings. ".repeat(5_000));
+
+    assertEquals(ProseLanguage.ENGLISH, ProseLanguage.of(text));
+    assertTrue(text.reads[0] <= text.length() * 2L, "Input reads: " + text.reads[0]);
+  }
+
+  // A clause cut ending at a conjunction keeps the space before it (L3-B0-02).
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "The cap is never read and the acceptance criterion for paid featuring of premium stores"
+            + " but the cache grows.|The cap is never read but the cache grows.",
+        "O teto nunca é lido e o critério de aceitação de destaque pago para lojas premium mas o"
+            + " cache cresce.|O teto nunca é lido mas o cache cresce."
+      })
+  void aClauseCutAtAConjunctionKeepsTheSpaceBeforeIt(String pair) {
+    var parts = pair.split("\\|");
+    var portuguese = parts[0].startsWith("O ");
+
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(finding("low", "low", "Cap", parts[0])),
+                portuguese ? PT_113 : KOTLIN_228,
+                portuguese ? PT_BR : ENGLISH));
+
+    assertEquals(parts[1], held.description());
+  }
+
+  @Test
+  void manyPortugueseClauseEndsAreReadInLinearTime() {
+    var text = "critérios de aceite mas ".repeat(10_000);
+    var finding = finding("low", "low", "Limite", text);
+
+    var held =
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(10),
+            () -> only(LinkedIssueCitations.apply(responseOf(finding), PT_113, PT_BR)));
+
+    assertSame(finding, held);
+  }
+
+  @Test
+  void cuesRightAfterAQuestionMarkAreReadInLinearTime() {
+    var text = "?acceptance criterion zz".repeat(8_000);
+    var finding = finding("low", "low", "Limite", text);
+
+    var held =
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(10),
+            () -> only(LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, PT_BR)));
+
+    assertSame(finding, held);
+  }
+
+  // An English citation in a pt-BR review keeps the English rules (L3-V1-04).
+
+  @ParameterizedTest
+  @ValueSource(strings = {ENGLISH, PT_BR})
+  void anEnglishCitationIsNotCutAtAPortugueseJoiner(String language) {
+    // "e" is an exception variable here, not the Portuguese "and": the whole sentence goes.
+    var finding =
+        finding(
+            "low",
+            "low",
+            "Wrapped error",
+            "The handler rethrows e when the linked issue's 'refunds are instant' criterion asks"
+                + " for a wrapped error.");
+
+    assertTrue(
+        LinkedIssueCitations.apply(responseOf(finding), KOTLIN_228, language).findings().isEmpty());
+  }
+
+  // The criterion's own language decides whether it is judged (L3-V1-02).
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Linked issue #113: 'paid listings stay at the top of the search' — nenhum arquivo"
+            + " implementa isso, e não há teste quando o cadastro está aberto.",
+        "Linked issue #113: paid listings stay at the top of the search — nenhum arquivo"
+            + " implementa isso, e não há teste quando o cadastro está aberto."
+      })
+  void anEnglishCriterionInAPortugueseGapIsJudgedAgainstAnEnglishIssue(String gap) {
+    // The evidence reads as Portuguese on its own (five markers to the criterion's three), so
+    // only reading the criterion's language first, not the whole bullet's, judges it.
+    assertEquals(List.of(), LinkedIssueCitations.screenGaps(List.of(gap), EN_113, PT_BR));
+  }
+
+  @Test
+  void anEnglishQuoteAfterAPortugueseCueIsJudgedAgainstAnEnglishIssue() {
+    var finding =
+        finding(
+            "low",
+            "low",
+            "Destaque",
+            "A issue vinculada exige 'paid listings stay at the top of the search', e o código não"
+                + " faz isso.");
+
+    assertTrue(LinkedIssueCitations.apply(responseOf(finding), EN_113, PT_BR).findings().isEmpty());
+  }
+
+  @Test
+  void anEnglishReviewReadsNoPortugueseCue() {
+    // With the default setting the Portuguese cue is ordinary text, as before #1653.
+    var description = "A issue vinculada exige 'anúncios pagos ficam no topo da busca'.";
+    var finding = finding("low", "low", "Destaque", description);
+
+    assertSame(finding, only(LinkedIssueCitations.apply(responseOf(finding), PT_113, ENGLISH)));
+  }
+
+  @Test
+  void twoEnglishCitationsInOneSentenceOfAPortugueseReviewKeepTheEnglishRules() {
+    // The sentence's language is read once for both cues.
+    var description =
+        "The linked issue #228 requires 'Annual-plan subscribers are charged only in their renewal"
+            + " month' and the linked issue requires 'refunds are instant', which the code ignores.";
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(finding("low", "low", "Billing", description)), KOTLIN_228, PT_BR));
+
+    assertEquals(
+        "The linked issue #228 requires 'Annual-plan subscribers are charged only in their renewal"
+            + " month', which the code ignores.",
+        held.description());
+  }
+
+  @Test
+  void aPortugueseNamedCriterionEndsAtTheEarlierOfACommaAndAConjunction() {
+    // The comma comes first, so "mas" further on does not end the clause.
+    var description =
+        "Falta o critério de aceitação de no máximo 8 anúncios ativos por vendedor, mas o cadastro"
+            + " segue aberto.";
+    var held =
+        only(
+            LinkedIssueCitations.apply(
+                responseOf(finding("low", "low", "Limite", description)), PT_113, PT_BR));
+
+    assertEquals(description, held.description());
+    assertEquals("medium", held.confidence());
   }
 }

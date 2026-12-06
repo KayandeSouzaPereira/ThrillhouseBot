@@ -811,10 +811,7 @@ class ReviewContextLoaderTest {
           ReviewSession.create(
               TestScopes.scope("owner/repo"), "owner/repo", 1, "Title", "headsha1");
       session.id = 1L;
-      return loader
-          .load("auth", request(), session)
-          .withReviewLanguage("en")
-          .withVerifiedWriters(VerifiedWriters.none());
+      return loader.load("auth", request(), session).withVerifiedWriters(VerifiedWriters.none());
     }
 
     private java.util.Optional<CitedLocationResolver.RepositoryPaths> citedPaths(
@@ -1065,7 +1062,7 @@ class ReviewContextLoaderTest {
     }
 
     @Test
-    void carriesConfiguredReviewLanguageFromRepoSettings() throws Exception {
+    void carriesConfiguredReviewLanguageFromRepoSettings() {
       var files =
           List.of(
               new GitHubPullRequestClient.FileDiff(
@@ -1082,7 +1079,6 @@ class ReviewContextLoaderTest {
       var ctx = loader.load("auth", request(), session);
 
       assertEquals("pt-BR", ctx.reviewLanguage());
-      assertEquals("", ctx.withReviewLanguage(null).reviewLanguage());
     }
   }
 
