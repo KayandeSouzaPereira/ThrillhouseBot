@@ -216,14 +216,14 @@ class GitHubGitDataClientTest {
 
   @Test
   void deletesTheNamedBranchInsideTheBotsNamespace() {
-    var client = mock(GitHubGitDataClient.class);
+    var api = mock(GitHubGitDataClient.class);
     doCallRealMethod()
-        .when(client)
+        .when(api)
         .deleteBotBranch(anyString(), anyString(), anyString(), anyString(), anyString());
 
-    client.deleteBotBranch("token t", "json", "o", "r", "fix-7-555-abcdef0");
+    api.deleteBotBranch("token t", "json", "o", "r", "fix-7-555-abcdef0");
 
-    verify(client).deleteBotBranchOnce("token t", "json", "o", "r", "fix-7-555-abcdef0");
+    verify(api).deleteBotBranchOnce("token t", "json", "o", "r", "fix-7-555-abcdef0");
   }
 
   /** The delete call's path is fixed to the bot's namespace; only the last segment varies. */
@@ -267,13 +267,13 @@ class GitHubGitDataClientTest {
         "fix-7-555-abcdef0 "
       })
   void refusesANameThatIsNotAFixBranchsWithoutACall(String name) {
-    var client = mock(GitHubGitDataClient.class);
-    doCallRealMethod().when(client).deleteBotBranch(any(), any(), any(), any(), any());
+    var api = mock(GitHubGitDataClient.class);
+    doCallRealMethod().when(api).deleteBotBranch(any(), any(), any(), any(), any());
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> client.deleteBotBranch("token t", "json", "o", "r", name));
+        () -> api.deleteBotBranch("token t", "json", "o", "r", name));
 
-    verify(client, never()).deleteBotBranchOnce(any(), any(), any(), any(), any());
+    verify(api, never()).deleteBotBranchOnce(any(), any(), any(), any(), any());
   }
 }
