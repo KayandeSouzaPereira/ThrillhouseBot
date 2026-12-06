@@ -13695,13 +13695,13 @@ class ReviewOrchestratorTest {
 
       verify(reviewClient)
           .dismissReview(
-              eq("Bearer test"),
-              eq("application/vnd.github+json"),
-              eq("owner"),
-              eq("repo"),
-              eq(42),
-              eq(7L),
-              eq(ApprovalWithdrawals.approvalWithdrawnMessage("abcdefgh")));
+              "Bearer test",
+              "application/vnd.github+json",
+              "owner",
+              "repo",
+              42,
+              7L,
+              ApprovalWithdrawals.approvalWithdrawnMessage("abcdefgh"));
       assertShippedFindingThread();
       assertSummaryPosted();
       assertOutdatedNoticeHidden();
@@ -13757,7 +13757,7 @@ class ReviewOrchestratorTest {
     }
 
     private void assertOutdatedNoticeHidden() {
-      verify(visibility).minimize(eq("Bearer test"), eq("OLD"));
+      verify(visibility).minimize("Bearer test", "OLD");
     }
 
     private void run(
