@@ -15,6 +15,7 @@
  */
 package dev.thiagogonzaga.thrillhousebot.review;
 
+import dev.thiagogonzaga.thrillhousebot.LogSafe;
 import dev.thiagogonzaga.thrillhousebot.config.ActiveModelSettings;
 import dev.thiagogonzaga.thrillhousebot.config.BotIdentity;
 import dev.thiagogonzaga.thrillhousebot.dashboard.ReviewSession;
@@ -167,9 +168,8 @@ public class ReviewContextLoader {
       boolean previousRoundHeadUnchanged,
       VerifiedWriters verifiedWriters,
       List<Instant> priorRoundStarts,
-      CheckFailOn repoCheckFailOn,
-      boolean inlineCommentsComplete,
-      String reviewLanguage) {
+      RepoSettings repoSettings,
+      boolean inlineCommentsComplete) {
     public ReviewContext {
       files = List.copyOf(files);
       priorReviews = List.copyOf(priorReviews);
@@ -181,76 +181,27 @@ public class ReviewContextLoader {
       conversationComments = List.copyOf(conversationComments);
       unmatchedIgnoreGlobs = List.copyOf(unmatchedIgnoreGlobs);
       priorRoundStarts = Collections.unmodifiableList(new ArrayList<>(priorRoundStarts));
-      reviewLanguage = reviewLanguage == null ? "" : reviewLanguage;
+      repoSettings = repoSettings == null ? RepoSettings.EMPTY : repoSettings;
     }
 
-    /**
-     * Back-compat constructor for callers that carry no per-repo {@code check-fail-on} override.
-     */
-    @SuppressWarnings("java:S107")
-    public ReviewContext(
-        List<GitHubPullRequestClient.FileDiff> files,
-        String diff,
-        String baseComparison,
-        int omittedFiles,
-        List<GitHubReviewClient.ReviewResponse> priorReviews,
-        List<String> priorAiResponseJsons,
-        List<ReviewResponse> priorAiResponses,
-        boolean isFirstVisibleReview,
-        boolean hasContext,
-        String previousAiResponseJson,
-        List<GitHubReviewClient.PullRequestComment> inlineComments,
-        String previousFindings,
-        InstructionsResolver.ResolvedInstructions instructions,
-        PathScopedInstructions pathInstructions,
-        List<GitHubLabelClient.Label> repoLabels,
-        String projectStack,
-        String linkedIssuesContext,
-        String configKeyContext,
-        String patchCoverage,
-        List<GitHubPullRequestClient.FileDiff> reviewableFiles,
-        Supplier<DiffLineResolver> lineResolverSupplier,
-        PrTotals prTotals,
-        List<GitHubCommentClient.IssueComment> conversationComments,
-        List<String> unmatchedIgnoreGlobs,
-        SupersededFindingsCarryover.Carried carried,
-        String coverageArtifactRefusal,
-        boolean previousRoundHeadUnchanged,
-        VerifiedWriters verifiedWriters,
-        List<Instant> priorRoundStarts) {
-      this(
-          files,
-          diff,
-          baseComparison,
-          omittedFiles,
-          priorReviews,
-          priorAiResponseJsons,
-          priorAiResponses,
-          isFirstVisibleReview,
-          hasContext,
-          previousAiResponseJson,
-          inlineComments,
-          previousFindings,
-          instructions,
-          pathInstructions,
-          repoLabels,
-          projectStack,
-          linkedIssuesContext,
-          configKeyContext,
-          patchCoverage,
-          reviewableFiles,
-          lineResolverSupplier,
-          prTotals,
-          conversationComments,
-          unmatchedIgnoreGlobs,
-          carried,
-          coverageArtifactRefusal,
-          previousRoundHeadUnchanged,
-          verifiedWriters,
-          priorRoundStarts,
-          null,
-          true,
-          "");
+    /** The repository's normalized override, parsed at the review boundary. */
+    public CheckFailOn repoCheckFailOn() {
+      var raw = repoSettings.checkFailOn();
+      if (raw == null) {
+        return null;
+      }
+      var parsed = CheckFailOn.fromString(raw);
+      if (parsed.isEmpty()) {
+        Log.warnf(
+            "Repository config %s: invalid review.check-fail-on '%s'; using deployment setting",
+            repoSettings.source(), LogSafe.oneLine(raw));
+      }
+      return parsed.orElse(null);
+    }
+
+    /** Configured review prose language (#1255). */
+    public String reviewLanguage() {
+      return repoSettings.language();
     }
 
     /**
@@ -317,9 +268,8 @@ public class ReviewContextLoader {
           previousRoundHeadUnchanged,
           verifiedWriters,
           List.of(),
-          null,
-          true,
-          "");
+          RepoSettings.EMPTY,
+          true);
     }
 
     /** This context with {@code writers} as the comment authors confirmed to hold write access. */
@@ -354,9 +304,8 @@ public class ReviewContextLoader {
           previousRoundHeadUnchanged,
           writers,
           priorRoundStarts,
-          repoCheckFailOn,
-          inlineCommentsComplete,
-          reviewLanguage);
+          repoSettings,
+          inlineCommentsComplete);
     }
 
     /**
@@ -400,9 +349,14 @@ public class ReviewContextLoader {
           previousRoundHeadUnchanged,
           verifiedWriters,
           priorRoundStarts,
-          repoCheckFailOn,
-          inlineCommentsComplete,
-          language);
+          new RepoSettings(
+              repoSettings.ignoredFiles(),
+              repoSettings.pathInstructions(),
+              repoSettings.coverageArtifact(),
+              repoSettings.checkFailOn(),
+              repoSettings.source(),
+              language),
+          inlineCommentsComplete);
     }
 
     /**
@@ -978,9 +932,8 @@ public class ReviewContextLoader {
                 req.commitSha()),
             verifiedWriters,
             priorRoundStarts,
-            repoSettings.checkFailOn(),
-            inlineCommentsRead.complete(),
-            repoSettings.language()));
+            repoSettings,
+            inlineCommentsRead.complete()));
   }
 
   /**

@@ -671,7 +671,8 @@ public class ReviewOrchestrator {
                 result,
                 PrSummaryGenerator.currentState(
                         result, BlockingStrictness.orBalanced(config.review().blockingStrictness()))
-                    .result())));
+                    .result()),
+            result.checkRunSettings()));
     Log.infof(
         "Holding the approval of %s/%s #%d on CI for %s — re-evaluated when its checks complete",
         req.owner(), req.repo(), req.prNumber(), req.commitSha());

@@ -110,7 +110,13 @@ class CiHoldRevisitTest {
         "repo",
         42,
         new CiHoldRegistry.HeldVerdict(
-            HEAD, "main", 7L, DETAILS_URL, manualTrigger, ReviewConfidenceTest.UNCAPPED));
+            HEAD,
+            "main",
+            7L,
+            DETAILS_URL,
+            manualTrigger,
+            ReviewConfidenceTest.UNCAPPED,
+            ReviewResult.CheckRunSettings.DEFAULT));
   }
 
   private void labelsOnThePullRequest(List<String> labels, ReviewSkipReason gateSays) {
@@ -231,6 +237,29 @@ class CiHoldRevisitTest {
     assertEquals(DETAILS_URL, update.getValue().detailsUrl());
     assertTrue(registry.heldAt("owner", "repo", 42, HEAD).isEmpty());
     verify(outdatedOutput).hide(eq(AUTH), any(), any(), eq(List.of()), eq(List.of()));
+  }
+
+  @Test
+  void greenCiRecheckPreservesTheEffectiveCheckRunThreshold() {
+    registry.hold(
+        "owner",
+        "repo",
+        42,
+        new CiHoldRegistry.HeldVerdict(
+            HEAD,
+            "main",
+            7L,
+            DETAILS_URL,
+            false,
+            ReviewConfidenceTest.UNCAPPED,
+            new ReviewResult.CheckRunSettings(CheckFailOn.MEDIUM, BlockingStrictness.BALANCED)));
+    when(ciStatusEvaluator.evaluate(AUTH, "owner", "repo", HEAD, "main")).thenReturn(green());
+
+    revisit.revisit(RECHECK);
+
+    var update = ArgumentCaptor.forClass(CheckRunManager.CheckRunUpdate.class);
+    verify(checkRunManager).updateCheckRun(update.capture());
+    assertEquals("Approved ✅ · failure threshold: MEDIUM or higher", update.getValue().title());
   }
 
   @Test
@@ -375,7 +404,8 @@ class CiHoldRevisitTest {
         "owner",
         "repo",
         42,
-        new CiHoldRegistry.HeldVerdict(HEAD, "main", 7L, DETAILS_URL, false, capped));
+        new CiHoldRegistry.HeldVerdict(
+            HEAD, "main", 7L, DETAILS_URL, false, capped, ReviewResult.CheckRunSettings.DEFAULT));
     when(ciStatusEvaluator.evaluate(AUTH, "owner", "repo", HEAD, "main"))
         .thenReturn(red(), green());
 

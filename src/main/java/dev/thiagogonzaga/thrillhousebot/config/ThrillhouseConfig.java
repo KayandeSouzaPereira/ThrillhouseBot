@@ -529,8 +529,9 @@ public interface ThrillhouseConfig {
      * failure threshold</a>.
      *
      * <p>{@code blocking}: only when the review is {@code REQUEST_CHANGES}; {@code medium}: any
-     * open finding of MEDIUM risk or higher; {@code any}: any open finding. Case-insensitive;
-     * validated at boot by {@link StartupConfigValidator}. Overridable per repository via {@code
+     * open finding of MEDIUM risk or higher or with unknown risk, and an unresolved earlier status
+     * with no matching finding record; {@code any}: any open finding. Case-insensitive; validated
+     * at boot by {@link StartupConfigValidator}. Overridable per repository via {@code
      * review.check-fail-on} in {@code .github/thrillhousebot.yml}.
      */
     @WithDefault("blocking")

@@ -842,7 +842,7 @@ class ReviewContextLoaderTest {
               List.of("**/generated/**"),
               List.of(),
               "coverage-report",
-              CheckFailOn.MEDIUM,
+              "medium",
               ".github/thrillhousebot.yml",
               "");
       when(repoSettingsResolver.resolve("owner", "repo", "main", 99L)).thenReturn(settings);
@@ -2445,7 +2445,9 @@ class ReviewContextLoaderTest {
             "",
             false,
             VerifiedWriters.none(),
-            List.of(priorStart));
+            List.of(priorStart),
+            RepoSettings.EMPTY,
+            true);
     assertNull(withStarts.repoCheckFailOn());
     assertTrue(withStarts.inlineCommentsComplete());
 

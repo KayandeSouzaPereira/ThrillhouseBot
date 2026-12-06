@@ -51,8 +51,7 @@ public class VerdictBuilder {
   private final FollowUpAnalyzer followUpAnalyzer;
   private final BotIdentity botIdentity;
   private final CiGatingMode ciGating;
-  private final BlockingStrictness blockingStrictness;
-  private final CheckFailOn checkFailOn;
+  private final ReviewResult.CheckRunSettings checkRunSettings;
   private final SecurityScan securityScan;
   private final IntSupplier maxReviewComments;
 
@@ -71,9 +70,10 @@ public class VerdictBuilder {
         followUpAnalyzer,
         botIdentity,
         CiGatingMode.parse(config.review().ciGating()),
-        BlockingStrictness.fromString(config.review().blockingStrictness())
-            .orElse(BlockingStrictness.BALANCED),
-        CheckFailOn.fromString(config.review().checkFailOn()).orElse(CheckFailOn.BLOCKING),
+        new ReviewResult.CheckRunSettings(
+            CheckFailOn.fromString(config.review().checkFailOn()).orElse(CheckFailOn.BLOCKING),
+            BlockingStrictness.fromString(config.review().blockingStrictness())
+                .orElse(BlockingStrictness.BALANCED)),
         securityScan,
         () -> config.review().maxReviewComments());
   }
@@ -132,8 +132,7 @@ public class VerdictBuilder {
         followUpAnalyzer,
         botIdentity,
         CiGatingMode.STRICT,
-        BlockingStrictness.BALANCED,
-        checkFailOn,
+        new ReviewResult.CheckRunSettings(checkFailOn, BlockingStrictness.BALANCED),
         SecurityScan.disabled());
   }
 
@@ -165,10 +164,9 @@ public class VerdictBuilder {
         followUpAnalyzer,
         botIdentity,
         ciGating,
-        blockingStrictness,
-        CheckFailOn.BLOCKING,
+        new ReviewResult.CheckRunSettings(CheckFailOn.BLOCKING, blockingStrictness),
         securityScan,
-        () -> Integer.MAX_VALUE);
+        UNLIMITED_REVIEW_COMMENTS);
   }
 
   /**
@@ -188,8 +186,7 @@ public class VerdictBuilder {
         followUpAnalyzer,
         botIdentity,
         ciGating,
-        blockingStrictness,
-        CheckFailOn.BLOCKING,
+        new ReviewResult.CheckRunSettings(CheckFailOn.BLOCKING, blockingStrictness),
         securityScan,
         maxReviewComments);
   }
@@ -199,16 +196,14 @@ public class VerdictBuilder {
       FollowUpAnalyzer followUpAnalyzer,
       BotIdentity botIdentity,
       CiGatingMode ciGating,
-      BlockingStrictness blockingStrictness,
-      CheckFailOn checkFailOn,
+      ReviewResult.CheckRunSettings checkRunSettings,
       SecurityScan securityScan) {
     this(
         summaryGenerator,
         followUpAnalyzer,
         botIdentity,
         ciGating,
-        blockingStrictness,
-        checkFailOn,
+        checkRunSettings,
         securityScan,
         UNLIMITED_REVIEW_COMMENTS);
   }
@@ -218,17 +213,15 @@ public class VerdictBuilder {
       FollowUpAnalyzer followUpAnalyzer,
       BotIdentity botIdentity,
       CiGatingMode ciGating,
-      BlockingStrictness blockingStrictness,
-      CheckFailOn checkFailOn,
+      ReviewResult.CheckRunSettings checkRunSettings,
       SecurityScan securityScan,
       IntSupplier maxReviewComments) {
     this.summaryGenerator = summaryGenerator;
     this.followUpAnalyzer = followUpAnalyzer;
     this.botIdentity = botIdentity;
     this.ciGating = ciGating == null ? CiGatingMode.STRICT : ciGating;
-    this.blockingStrictness =
-        blockingStrictness == null ? BlockingStrictness.BALANCED : blockingStrictness;
-    this.checkFailOn = checkFailOn == null ? CheckFailOn.BLOCKING : checkFailOn;
+    this.checkRunSettings =
+        checkRunSettings == null ? ReviewResult.CheckRunSettings.DEFAULT : checkRunSettings;
     this.securityScan = securityScan;
     this.maxReviewComments = maxReviewComments;
   }
@@ -669,7 +662,9 @@ public class VerdictBuilder {
                 inputs.sessionUrl(),
                 inputs.commitSha(),
                 ""),
-            effectiveCheckFailOn(ctx.repoCheckFailOn())),
+            new ReviewResult.CheckRunSettings(
+                effectiveCheckFailOn(ctx.repoCheckFailOn()),
+                checkRunSettings.blockingStrictness())),
         ciEvaluation,
         backstopStatuses,
         ctx.priorRoundsUnreadable());
@@ -755,7 +750,7 @@ public class VerdictBuilder {
   }
 
   private CheckFailOn effectiveCheckFailOn(CheckFailOn repoOverride) {
-    return repoOverride != null ? repoOverride : checkFailOn;
+    return repoOverride != null ? repoOverride : checkRunSettings.checkFailOn();
   }
 
   /**
@@ -811,15 +806,9 @@ public class VerdictBuilder {
     return result.checkRunConclusion();
   }
 
-  static String conclusionForResult(ReviewResult result, CheckFailOn failOn) {
-    Objects.requireNonNull(result, "result");
-    var mode = failOn == null ? CheckFailOn.BLOCKING : failOn;
-    return mode.failsCheck(result) ? "failure" : result.reviewState().checkRunConclusion();
-  }
-
   /** The check run's title under this builder's blocking mode. */
   String checkTitle(ReviewResult result) {
-    return checkTitleForResult(result, blockingStrictness);
+    return checkTitleForResult(result, checkRunSettings.blockingStrictness());
   }
 
   /**
@@ -831,12 +820,15 @@ public class VerdictBuilder {
    */
   static String checkTitleForResult(ReviewResult result, BlockingStrictness strictness) {
     var open = WeighedFindings.of(result, strictness);
-    return switch (result.reviewState()) {
-      case APPROVE -> "Approved ✅";
-      case REQUEST_CHANGES -> changesRequestedTitle(open.blocking().size());
-      case COMMENT ->
-          commentTitle(result, Math.max(open.listed().size(), result.unresolvedPreviousCount()));
-    };
+    var title =
+        switch (result.reviewState()) {
+          case APPROVE -> "Approved ✅";
+          case REQUEST_CHANGES -> changesRequestedTitle(open.blocking().size());
+          case COMMENT ->
+              commentTitle(
+                  result, Math.max(open.listed().size(), result.unresolvedPreviousCount()));
+        };
+    return title + result.checkRunSettings().checkFailOn().titleSuffix();
   }
 
   private static String changesRequestedTitle(long blocking) {
@@ -1330,7 +1322,7 @@ public class VerdictBuilder {
       boolean overviewCarried,
       CiFailureCitations ciCitations,
       PrSummaryGenerator.SummaryInputs summaryInputs,
-      CheckFailOn checkFailOn) {}
+      ReviewResult.CheckRunSettings checkRunSettings) {}
 
   /**
    * The verdict of a round given its inputs directly, with no loaded context: the entry the tests
@@ -1367,7 +1359,7 @@ public class VerdictBuilder {
             false,
             CiFailureCitations.NONE,
             PrSummaryGenerator.SummaryInputs.NONE,
-            checkFailOn),
+            checkRunSettings),
         ciEvaluation,
         backstopStatuses,
         false);
@@ -1389,9 +1381,14 @@ public class VerdictBuilder {
 
     // The set the summary lists (#948).
     var open =
-        WeighedFindings.of(tally.findings(), summaryInputs.openPrevious(), blockingStrictness);
+        WeighedFindings.of(
+            tally.findings(),
+            summaryInputs.openPrevious(),
+            summaryInputs.checkRunSettings().blockingStrictness());
     var outstanding = open.listed();
-    ReviewState state = ReviewState.fromFindings(outstanding, blockingStrictness);
+    ReviewState state =
+        ReviewState.fromFindings(
+            outstanding, summaryInputs.checkRunSettings().blockingStrictness());
     // #645: count the outstanding findings whose severity cleared the mode's bar but whose
     // confidence did not, and only when the review is not requesting changes anyway — that is
     // exactly when the hedge, not the risk, is what produced the verdict a maintainer is looking
@@ -1449,7 +1446,8 @@ public class VerdictBuilder {
             tally.medium(),
             tally.low(),
             tally.highest(),
-            state,
+            new ReviewResult.Verdict(
+                state, heldOnUnreadableRounds, summaryInputs.checkRunSettings()),
             isFirstReview,
             "",
             previousStatuses,
@@ -1459,9 +1457,7 @@ public class VerdictBuilder {
             requiredContextsKnown,
             diffStats.truncation(),
             withheldByConfidence,
-            summaryInputs.openPrevious(),
-            heldOnUnreadableRounds,
-            summaryInputs.checkFailOn());
+            summaryInputs.openPrevious());
     var summaryMarkdown =
         !summaryGenerator.deepLinksEnabled()
                 || (footerInputs.sessionUrl() == null && footerInputs.commitSha() == null)
@@ -1505,7 +1501,7 @@ public class VerdictBuilder {
         tally.medium(),
         tally.low(),
         tally.highest(),
-        state,
+        new ReviewResult.Verdict(state, heldOnUnreadableRounds, summaryInputs.checkRunSettings()),
         isFirstReview,
         summaryMarkdown,
         previousStatuses,
@@ -1515,9 +1511,7 @@ public class VerdictBuilder {
         requiredContextsKnown,
         diffStats.truncation(),
         withheldByConfidence,
-        summaryInputs.openPrevious(),
-        heldOnUnreadableRounds,
-        summaryInputs.checkFailOn());
+        summaryInputs.openPrevious());
   }
 
   /**

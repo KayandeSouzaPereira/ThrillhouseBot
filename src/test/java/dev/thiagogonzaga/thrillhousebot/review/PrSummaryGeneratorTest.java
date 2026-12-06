@@ -2123,7 +2123,8 @@ class PrSummaryGeneratorTest {
             RiskLevel.HIGH,
             // The state a high finding at high confidence gives; a comment review would mark its
             // row.
-            ReviewState.REQUEST_CHANGES,
+            new ReviewResult.Verdict(
+                ReviewState.REQUEST_CHANGES, false, ReviewResult.CheckRunSettings.DEFAULT),
             false,
             "",
             List.of(
@@ -2135,8 +2136,7 @@ class PrSummaryGeneratorTest {
             true,
             ReviewResult.TruncationDetail.EMPTY,
             0,
-            List.of(carriedLow, carriedDoubleCheck),
-            false);
+            List.of(carriedLow, carriedDoubleCheck));
 
     var summary = new PrSummaryGenerator(false).generate(2, 3, 1, List.of(), null, round);
 
@@ -2190,7 +2190,7 @@ class PrSummaryGeneratorTest {
         0,
         0,
         null,
-        ReviewState.COMMENT,
+        new ReviewResult.Verdict(ReviewState.COMMENT, false, ReviewResult.CheckRunSettings.DEFAULT),
         false,
         "",
         List.of(),
@@ -2200,8 +2200,7 @@ class PrSummaryGeneratorTest {
         false,
         null,
         0,
-        open,
-        false);
+        open);
   }
 
   @Test
@@ -3343,7 +3342,8 @@ class PrSummaryGeneratorTest {
             0,
             0,
             null,
-            ReviewState.COMMENT,
+            new ReviewResult.Verdict(
+                ReviewState.COMMENT, true, ReviewResult.CheckRunSettings.DEFAULT),
             false,
             "",
             List.of(),
@@ -3353,8 +3353,7 @@ class PrSummaryGeneratorTest {
             true,
             ReviewResult.TruncationDetail.EMPTY,
             0,
-            List.of(),
-            true);
+            List.of());
 
     for (var result :
         List.of(

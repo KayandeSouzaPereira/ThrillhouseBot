@@ -19,13 +19,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.thiagogonzaga.thrillhousebot.LogSafe;
-import dev.thiagogonzaga.thrillhousebot.review.CheckFailOn;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -392,7 +392,7 @@ final class RepoSettingsParser {
    * without warning; any non-scalar or unrecognized value logs a warning and returns {@code null}
    * so the deployment setting remains in force.
    */
-  private static CheckFailOn readCheckFailOn(JsonNode node, String source) {
+  private static String readCheckFailOn(JsonNode node, String source) {
     if (node.isMissingNode() || node.isNull()) {
       return null;
     }
@@ -400,15 +400,7 @@ final class RepoSettingsParser {
       log.warn("Repository config {}: review.check-fail-on is not a scalar; ignoring it", source);
       return null;
     }
-    var raw = node.asText().trim();
-    var parsed = CheckFailOn.fromString(raw);
-    if (parsed.isEmpty()) {
-      var safeRaw = LogSafe.oneLine(raw);
-      log.warn(
-          "Repository config {}: invalid review.check-fail-on '{}'; ignoring it", source, safeRaw);
-      return null;
-    }
-    return parsed.get();
+    return node.asText().strip().toLowerCase(Locale.ROOT);
   }
 
   /**

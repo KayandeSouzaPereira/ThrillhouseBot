@@ -40,6 +40,15 @@ class CheckFailOnTest {
       List<Finding> findings,
       List<Finding> openPrevious,
       List<ReviewResult.PreviousFindingStatus> statuses) {
+    return result(state, findings, openPrevious, statuses, CheckFailOn.BLOCKING);
+  }
+
+  private static ReviewResult result(
+      ReviewState state,
+      List<Finding> findings,
+      List<Finding> openPrevious,
+      List<ReviewResult.PreviousFindingStatus> statuses,
+      CheckFailOn checkFailOn) {
     return new ReviewResult(
         findings,
         0,
@@ -47,7 +56,10 @@ class CheckFailOnTest {
         0,
         0,
         null,
-        state,
+        new ReviewResult.Verdict(
+            state,
+            false,
+            new ReviewResult.CheckRunSettings(checkFailOn, BlockingStrictness.BALANCED)),
         false,
         "",
         statuses,
@@ -57,9 +69,7 @@ class CheckFailOnTest {
         true,
         ReviewResult.TruncationDetail.EMPTY,
         0,
-        openPrevious,
-        false,
-        CheckFailOn.BLOCKING);
+        openPrevious);
   }
 
   @ParameterizedTest
@@ -164,20 +174,53 @@ class CheckFailOnTest {
   }
 
   @Test
-  void nullRiskDoesNotFailMediumMode() {
-    var withNullRisk = result(ReviewState.COMMENT, List.of(finding(null)), List.of(), List.of());
-    assertFalse(CheckFailOn.MEDIUM.failsCheck(withNullRisk));
+  void unknownRiskFailsMediumModeConservatively() {
+    var withNullRisk =
+        result(
+            ReviewState.COMMENT, List.of(finding(null)), List.of(), List.of(), CheckFailOn.MEDIUM);
+    assertEquals("failure", withNullRisk.checkRunConclusion());
     assertTrue(CheckFailOn.ANY.failsCheck(withNullRisk));
 
     var withNullPreviousRisk =
-        result(ReviewState.COMMENT, List.of(), List.of(finding(null)), List.of());
-    assertFalse(CheckFailOn.MEDIUM.failsCheck(withNullPreviousRisk));
+        result(
+            ReviewState.COMMENT, List.of(), List.of(finding(null)), List.of(), CheckFailOn.MEDIUM);
+    assertEquals("failure", withNullPreviousRisk.checkRunConclusion());
     assertTrue(CheckFailOn.ANY.failsCheck(withNullPreviousRisk));
 
     var nullEntry = result(ReviewState.COMMENT, List.of(), List.of(), List.of());
     assertFalse(CheckFailOn.MEDIUM.failsCheck(nullEntry));
     assertFalse(CheckFailOn.ANY.failsCheck(nullEntry));
     assertFalse(CheckFailOn.BLOCKING.failsCheck(nullEntry));
+  }
+
+  @Test
+  void mediumModeUsesTheWeightedGradeWhenAnEarlierFindingIsReRaised() {
+    var earlier =
+        new Finding(RiskLevel.MEDIUM, Confidence.LOW, "a.java", 1, "t", "old", null, null);
+    var raised = new Finding(RiskLevel.LOW, Confidence.HIGH, "a.java", 1, "t", "new", null, null);
+    var result =
+        result(
+            ReviewState.COMMENT, List.of(raised), List.of(earlier), List.of(), CheckFailOn.MEDIUM);
+
+    assertEquals("neutral", result.checkRunConclusion());
+    assertTrue(
+        VerdictBuilder.checkTitleForResult(result, BlockingStrictness.BALANCED)
+            .contains("failure threshold: MEDIUM or higher"));
+  }
+
+  @Test
+  void anyModeNamesItsThresholdInTheCheckTitle() {
+    var result =
+        result(
+            ReviewState.COMMENT,
+            List.of(finding(RiskLevel.LOW)),
+            List.of(),
+            List.of(),
+            CheckFailOn.ANY);
+
+    assertTrue(
+        VerdictBuilder.checkTitleForResult(result, BlockingStrictness.BALANCED)
+            .contains("failure threshold: any open finding"));
   }
 
   @Test
@@ -189,7 +232,7 @@ class CheckFailOnTest {
             List.of(),
             List.of(new ReviewResult.PreviousFindingStatus(1, "unresolved", "still open")));
     assertFalse(CheckFailOn.BLOCKING.failsCheck(r));
-    assertFalse(CheckFailOn.MEDIUM.failsCheck(r));
+    assertTrue(CheckFailOn.MEDIUM.failsCheck(r));
     assertTrue(CheckFailOn.ANY.failsCheck(r));
   }
 }

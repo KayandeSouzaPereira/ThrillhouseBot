@@ -401,7 +401,7 @@ class SummaryBlockingCountTest {
         count(findings, RiskLevel.MEDIUM),
         count(findings, RiskLevel.LOW),
         null,
-        state,
+        new ReviewResult.Verdict(state, false, ReviewResult.CheckRunSettings.DEFAULT),
         false,
         "",
         List.of(),
@@ -411,8 +411,7 @@ class SummaryBlockingCountTest {
         true,
         ReviewResult.TruncationDetail.EMPTY,
         0,
-        openPrevious,
-        false);
+        openPrevious);
   }
 
   private static int count(List<Finding> findings, RiskLevel risk) {

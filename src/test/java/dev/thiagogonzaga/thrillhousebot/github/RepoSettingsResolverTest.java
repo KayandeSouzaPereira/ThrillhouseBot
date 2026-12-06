@@ -755,7 +755,7 @@ class RepoSettingsResolverTest {
 
       var settings = resolve();
 
-      assertEquals(CheckFailOn.fromString(raw).orElseThrow(), settings.checkFailOn());
+      assertEquals(CheckFailOn.normalize(raw), settings.checkFailOn());
       assertEquals(YML, settings.source());
     }
 
@@ -770,8 +770,7 @@ class RepoSettingsResolverTest {
     }
 
     @Test
-    void invalidOrNonScalarCheckFailOnWarnsAndFallsBackWithoutDroppingOtherSettings()
-        throws Exception {
+    void unknownScalarIsKeptForReviewLayerWhileNonScalarIsIgnored() throws Exception {
       try (var log = CapturedLog.of(RepoSettingsParser.class)) {
         stubFile(
             YML,
@@ -784,8 +783,8 @@ class RepoSettingsResolverTest {
 
         var invalid = resolve();
         assertEquals(List.of("docs/generated/**"), invalid.ignoredFiles());
-        assertNull(invalid.checkFailOn());
-        assertFalse(log.at(Level.WARNING).isEmpty());
+        assertEquals("strict", invalid.checkFailOn());
+        assertTrue(log.at(Level.WARNING).isEmpty());
       }
 
       try (var log = CapturedLog.of(RepoSettingsParser.class)) {

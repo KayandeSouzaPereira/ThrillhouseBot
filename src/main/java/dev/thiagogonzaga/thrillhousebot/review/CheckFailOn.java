@@ -29,7 +29,8 @@ public enum CheckFailOn {
 
   /**
    * Conclude {@code failure} when the review is {@code REQUEST_CHANGES} or any open finding (from
-   * this round or still open from earlier rounds) has {@link RiskLevel#MEDIUM} or higher.
+   * this round or still open from earlier rounds) has {@link RiskLevel#MEDIUM} or higher. An
+   * unknown risk is treated as medium-or-higher so missing evidence cannot weaken the check.
    */
   MEDIUM,
 
@@ -63,36 +64,45 @@ public enum CheckFailOn {
     };
   }
 
+  String titleSuffix() {
+    return switch (this) {
+      case BLOCKING -> "";
+      case MEDIUM -> " · failure threshold: MEDIUM or higher";
+      case ANY -> " · failure threshold: any open finding";
+    };
+  }
+
   /**
    * Whether {@code result} should conclude the check run as {@code failure} under this mode. A
    * clean review with no open findings (including one held on CI gating) never fails here.
    */
   public boolean failsCheck(ReviewResult result) {
+    return result != null && failsCheck(result, result.checkRunSettings().blockingStrictness());
+  }
+
+  boolean failsCheck(ReviewResult result, BlockingStrictness strictness) {
     if (result == null) {
       return false;
     }
     if (result.reviewState() == ReviewState.REQUEST_CHANGES) {
       return true;
     }
+    var open = WeighedFindings.of(result, strictness);
     return switch (this) {
       case BLOCKING -> false;
       case MEDIUM ->
-          hasMediumOrHigher(result.findings()) || hasMediumOrHigher(result.openPreviousFindings());
-      case ANY ->
-          !result.findings().isEmpty()
-              || !result.openPreviousFindings().isEmpty()
-              || result.unresolvedPreviousCount() > 0;
+          hasMediumOrHigherOrUnknown(open.listed())
+              || result.unresolvedPreviousCount() > result.openPreviousFindings().size();
+      case ANY -> !open.listed().isEmpty() || result.unresolvedPreviousCount() > 0;
     };
   }
 
-  private static boolean hasMediumOrHigher(List<Finding> findings) {
-    return findings.stream().anyMatch(CheckFailOn::isMediumOrHigher);
+  private static boolean hasMediumOrHigherOrUnknown(List<Finding> findings) {
+    return findings.stream()
+        .anyMatch(finding -> finding.risk() == null || isMediumOrHigher(finding));
   }
 
   private static boolean isMediumOrHigher(Finding finding) {
-    if (finding.risk() == null) {
-      return false;
-    }
     return finding.risk() == RiskLevel.CRITICAL
         || finding.risk() == RiskLevel.HIGH
         || finding.risk() == RiskLevel.MEDIUM;

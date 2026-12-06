@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.thiagogonzaga.thrillhousebot.review.BlockingStrictness;
 import dev.thiagogonzaga.thrillhousebot.review.CheckFailOn;
 import dev.thiagogonzaga.thrillhousebot.review.Confidence;
 import dev.thiagogonzaga.thrillhousebot.review.Finding;
@@ -433,10 +434,13 @@ class NotificationPayloadsTest {
             List.of(finding(RiskLevel.MEDIUM, "a.java", 1, "Medium issue")),
             0,
             0,
-            1,
             0,
+            1,
             RiskLevel.MEDIUM,
-            ReviewState.COMMENT,
+            new ReviewResult.Verdict(
+                ReviewState.COMMENT,
+                false,
+                new ReviewResult.CheckRunSettings(CheckFailOn.MEDIUM, BlockingStrictness.BALANCED)),
             true,
             "",
             List.of(),
@@ -446,9 +450,7 @@ class NotificationPayloadsTest {
             true,
             ReviewResult.TruncationDetail.EMPTY,
             0,
-            List.of(),
-            false,
-            CheckFailOn.MEDIUM);
+            List.of());
 
     var json =
         parse(

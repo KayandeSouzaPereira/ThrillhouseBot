@@ -18,7 +18,6 @@ package dev.thiagogonzaga.thrillhousebot.review;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -37,6 +36,7 @@ import dev.thiagogonzaga.thrillhousebot.github.GitHubPullRequestClient.FileDiff;
 import dev.thiagogonzaga.thrillhousebot.github.GitHubReviewClient;
 import dev.thiagogonzaga.thrillhousebot.github.InstructionsResolver;
 import dev.thiagogonzaga.thrillhousebot.github.IssueComments;
+import dev.thiagogonzaga.thrillhousebot.github.RepoSettings;
 import dev.thiagogonzaga.thrillhousebot.review.ai.AiReviewService;
 import dev.thiagogonzaga.thrillhousebot.review.ai.FindingVerificationService;
 import dev.thiagogonzaga.thrillhousebot.review.ai.ReasoningStepDown;
@@ -44,6 +44,7 @@ import dev.thiagogonzaga.thrillhousebot.review.ai.ReviewResponse;
 import dev.thiagogonzaga.thrillhousebot.review.ai.TokenCounter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -1808,7 +1809,8 @@ class VerdictBuilderTest {
         findings.size(),
         0,
         RiskLevel.MEDIUM,
-        ReviewState.REQUEST_CHANGES,
+        new ReviewResult.Verdict(
+            ReviewState.REQUEST_CHANGES, false, ReviewResult.CheckRunSettings.DEFAULT),
         stillOpen == 0,
         "",
         unresolved(stillOpen),
@@ -1818,8 +1820,7 @@ class VerdictBuilderTest {
         true,
         null,
         0,
-        openPrevious,
-        false);
+        openPrevious);
   }
 
   private static final Finding RIDER_LIMIT_BYPASS =
@@ -1915,7 +1916,8 @@ class VerdictBuilderTest {
                           findings.size(),
                           0,
                           null,
-                          state,
+                          new ReviewResult.Verdict(
+                              state, unreadableRounds, ReviewResult.CheckRunSettings.DEFAULT),
                           false,
                           "",
                           unresolved(stillOpen),
@@ -1925,8 +1927,7 @@ class VerdictBuilderTest {
                           true,
                           null,
                           withheld,
-                          List.of(),
-                          unreadableRounds));
+                          List.of()));
               assertTrue(summary.contains("1 required CI check(s) failed"), summary);
               assertTrue(summary.contains("CI status for some checks could not be read"), summary);
             }
@@ -2070,7 +2071,8 @@ class VerdictBuilderTest {
         round.mediumCount(),
         round.lowCount(),
         round.highestRisk(),
-        round.reviewState(),
+        new ReviewResult.Verdict(
+            round.reviewState(), round.priorRoundsUnreadable(), round.checkRunSettings()),
         round.isFirstReview(),
         round.summaryMarkdown(),
         round.previousStatuses(),
@@ -2080,8 +2082,7 @@ class VerdictBuilderTest {
         round.requiredContextsKnown(),
         round.truncation(),
         round.blockingWithheldByConfidence(),
-        open,
-        round.priorRoundsUnreadable());
+        open);
   }
 
   @Test
@@ -2114,7 +2115,7 @@ class VerdictBuilderTest {
                 held.mediumCount(),
                 held.lowCount(),
                 held.highestRisk(),
-                held.reviewState(),
+                new ReviewResult.Verdict(held.reviewState(), true, held.checkRunSettings()),
                 held.isFirstReview(),
                 held.summaryMarkdown(),
                 held.previousStatuses(),
@@ -2124,8 +2125,7 @@ class VerdictBuilderTest {
                 held.requiredContextsKnown(),
                 held.truncation(),
                 held.blockingWithheldByConfidence(),
-                held.openPreviousFindings(),
-                true)));
+                held.openPreviousFindings())));
   }
 
   @Test
@@ -3299,7 +3299,7 @@ class VerdictBuilderTest {
         0,
         0,
         null,
-        ReviewState.COMMENT,
+        new ReviewResult.Verdict(ReviewState.COMMENT, false, ReviewResult.CheckRunSettings.DEFAULT),
         false,
         "",
         statuses,
@@ -3309,8 +3309,7 @@ class VerdictBuilderTest {
         true,
         ReviewResult.TruncationDetail.EMPTY,
         hold == Hold.CONFIDENCE ? 1 : 0,
-        open,
-        false);
+        open);
   }
 
   private static long instructionsIn(String summary) {
@@ -3422,7 +3421,8 @@ class VerdictBuilderTest {
             0,
             1,
             null,
-            ReviewState.COMMENT,
+            new ReviewResult.Verdict(
+                ReviewState.COMMENT, false, ReviewResult.CheckRunSettings.DEFAULT),
             false,
             "",
             List.of(new ReviewResult.PreviousFindingStatus(1, "unresolved", "still there")),
@@ -3432,8 +3432,7 @@ class VerdictBuilderTest {
             true,
             ReviewResult.TruncationDetail.EMPTY,
             0,
-            List.of(doubleCheck),
-            false);
+            List.of(doubleCheck));
 
     assertEquals(0, instructionsIn(acmeBuilder.checkSummary(clean, InlineComments.NONE)));
     assertEquals(
@@ -3650,8 +3649,7 @@ class VerdictBuilderTest {
     assertEquals(ReviewState.COMMENT, ciHeldUnderAny.reviewState());
     assertEquals("neutral", VerdictBuilder.conclusionForResult(ciHeldUnderAny));
 
-    assertEquals("neutral", VerdictBuilder.conclusionForResult(lowUnderAny, null));
-    assertEquals("failure", VerdictBuilder.conclusionForResult(lowUnderAny, CheckFailOn.ANY));
+    assertEquals(CheckFailOn.ANY, lowUnderAny.checkFailOn());
   }
 
   @Test
@@ -3755,7 +3753,7 @@ class VerdictBuilderTest {
   }
 
   @Test
-  void nullCheckFailOnDefaultsToBlockingInConstructorAndConclusionForResult() {
+  void nullCheckFailOnDefaultsToBlockingInTheResult() {
     var nullBuilder =
         new VerdictBuilder(
             summaryGenerator,
@@ -3773,11 +3771,8 @@ class VerdictBuilderTest {
             CI_CLEAR,
             plan);
     assertEquals("neutral", VerdictBuilder.conclusionForResult(res));
-    assertEquals("neutral", VerdictBuilder.conclusionForResult(res, null));
-    assertEquals("failure", VerdictBuilder.conclusionForResult(res, CheckFailOn.MEDIUM));
-    assertThrows(
-        NullPointerException.class,
-        () -> VerdictBuilder.conclusionForResult(null, CheckFailOn.BLOCKING));
+    assertEquals(CheckFailOn.BLOCKING, res.checkFailOn());
+    assertEquals("neutral", res.checkRunConclusion());
   }
 
   @Test
@@ -3853,9 +3848,14 @@ class VerdictBuilderTest {
         false,
         KnownWriters.ALL,
         List.of(),
-        repoCheckFailOn,
-        true,
-        "");
+        new RepoSettings(
+            List.of(),
+            List.of(),
+            "",
+            repoCheckFailOn == null ? null : repoCheckFailOn.name().toLowerCase(Locale.ROOT),
+            ".github/thrillhousebot.yml",
+            ""),
+        true);
   }
 
   @Test
@@ -3893,13 +3893,11 @@ class VerdictBuilderTest {
         followUpAnalyzer,
         bot,
         CiGatingMode.WARN,
-        BlockingStrictness.STRICT,
-        CheckFailOn.ANY,
+        new ReviewResult.CheckRunSettings(CheckFailOn.ANY, BlockingStrictness.STRICT),
         SecurityScan.disabled());
 
     var res = warnStrict.build(contextWithLineCapOmissions(0), low, CI_CLEAR, plan);
     assertEquals("neutral", VerdictBuilder.conclusionForResult(res));
-    assertEquals("neutral", VerdictBuilder.conclusionForResult(res, CheckFailOn.BLOCKING));
-    assertEquals(res.checkRunConclusion(), VerdictBuilder.conclusionForResult(res));
+    assertEquals("neutral", res.checkRunConclusion());
   }
 }

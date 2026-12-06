@@ -15,7 +15,6 @@
  */
 package dev.thiagogonzaga.thrillhousebot.github;
 
-import dev.thiagogonzaga.thrillhousebot.review.CheckFailOn;
 import java.util.List;
 
 /**
@@ -36,9 +35,8 @@ import java.util.List;
  * @param coverageArtifact name of the workflow artifact holding this repository's JaCoCo XML
  *     coverage report, or {@code ""} when it publishes none. The bot never guesses this: without it
  *     no coverage is looked up and the review carries no patch-coverage context
- * @param checkFailOn per-repository override for {@code review.check-fail-on} ({@code blocking},
- *     {@code medium}, {@code any}), or {@code null} when unset or invalid (deployment default
- *     applies)
+ * @param checkFailOn normalized per-repository override for {@code review.check-fail-on}, or {@code
+ *     null} when unset; the review layer validates it and uses the deployment default when invalid
  * @param source the repo-relative path the settings were read from, or {@code "none"}
  * @param language canonical BCP 47 tag for non-default review prose (such as {@code "pt-BR"}), or
  *     {@code ""} for default English
@@ -47,7 +45,7 @@ public record RepoSettings(
     List<String> ignoredFiles,
     List<PathInstructions> pathInstructions,
     String coverageArtifact,
-    CheckFailOn checkFailOn,
+    String checkFailOn,
     String source,
     String language) {
 

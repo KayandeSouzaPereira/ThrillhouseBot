@@ -32,7 +32,8 @@ class CiHoldRegistryTest {
           7L,
           "https://bot.example/session/x",
           false,
-          ReviewConfidenceTest.UNCAPPED);
+          ReviewConfidenceTest.UNCAPPED,
+          ReviewResult.CheckRunSettings.DEFAULT);
 
   private final CiHoldRegistry registry = new CiHoldRegistry();
 

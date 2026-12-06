@@ -35,7 +35,7 @@ public record ReviewResult(
     int mediumCount,
     int lowCount,
     RiskLevel highestRisk,
-    ReviewState reviewState,
+    Verdict verdict,
     boolean isFirstReview,
     String summaryMarkdown,
     List<PreviousFindingStatus> previousStatuses,
@@ -54,14 +54,7 @@ public record ReviewResult(
     // describes the pull request's current state, so it lists these beside the round's own
     // findings. Not part of findings(), which stays this round's set for the verdict, the check
     // run and the inline comments.
-    List<Finding> openPreviousFindings,
-    // True when the only thing between this verdict and APPROVE, besides CI and diff coverage, is
-    // that earlier rounds are stored for the pull request and one could not be read that no round
-    // was held for — see
-    // #PRIOR_ROUNDS_UNREADABLE_NOTICE.
-    boolean priorRoundsUnreadable,
-    // Effective check-run failure threshold (#1540) for this review; defaults to BLOCKING.
-    CheckFailOn checkFailOn) {
+    List<Finding> openPreviousFindings) {
 
   private static final String STATUS_SUPERSEDED = "superseded";
 
@@ -71,58 +64,52 @@ public record ReviewResult(
     openPreviousFindings = List.copyOf(openPreviousFindings);
     offendingCiChecks = offendingCiChecks == null ? List.of() : List.copyOf(offendingCiChecks);
     truncation = truncation == null ? TruncationDetail.EMPTY : truncation;
-    // Check-run conclusion derivation relies on a non-null state and threshold.
-    if (reviewState == null) {
-      reviewState = ReviewState.fromHighestRisk(highestRisk);
-    }
-    if (checkFailOn == null) {
-      checkFailOn = CheckFailOn.BLOCKING;
+    if (verdict == null) {
+      verdict =
+          new Verdict(ReviewState.fromHighestRisk(highestRisk), false, CheckRunSettings.DEFAULT);
+    } else if (verdict.reviewState() == null) {
+      verdict =
+          new Verdict(
+              ReviewState.fromHighestRisk(highestRisk),
+              verdict.priorRoundsUnreadable(),
+              verdict.checkRunSettings());
     }
   }
 
-  /**
-   * Back-compat constructor for callers that predate {@link CheckFailOn} (#1540); defaults the
-   * check-run failure threshold to {@link CheckFailOn#BLOCKING}.
-   */
-  public ReviewResult(
-      List<Finding> findings,
-      int criticalCount,
-      int highCount,
-      int mediumCount,
-      int lowCount,
-      RiskLevel highestRisk,
-      ReviewState reviewState,
-      boolean isFirstReview,
-      String summaryMarkdown,
-      List<PreviousFindingStatus> previousStatuses,
-      List<CiCheck> offendingCiChecks,
-      int omittedFiles,
-      boolean ciUnreadable,
-      boolean requiredContextsKnown,
-      TruncationDetail truncation,
-      int blockingWithheldByConfidence,
-      List<Finding> openPreviousFindings,
-      boolean priorRoundsUnreadable) {
-    this(
-        findings,
-        criticalCount,
-        highCount,
-        mediumCount,
-        lowCount,
-        highestRisk,
-        reviewState,
-        isFirstReview,
-        summaryMarkdown,
-        previousStatuses,
-        offendingCiChecks,
-        omittedFiles,
-        ciUnreadable,
-        requiredContextsKnown,
-        truncation,
-        blockingWithheldByConfidence,
-        openPreviousFindings,
-        priorRoundsUnreadable,
-        CheckFailOn.BLOCKING);
+  @RegisterForReflection
+  public record CheckRunSettings(CheckFailOn checkFailOn, BlockingStrictness blockingStrictness) {
+    public static final CheckRunSettings DEFAULT =
+        new CheckRunSettings(CheckFailOn.BLOCKING, BlockingStrictness.BALANCED);
+
+    public CheckRunSettings {
+      checkFailOn = checkFailOn == null ? CheckFailOn.BLOCKING : checkFailOn;
+      blockingStrictness =
+          blockingStrictness == null ? BlockingStrictness.BALANCED : blockingStrictness;
+    }
+  }
+
+  @RegisterForReflection
+  public record Verdict(
+      ReviewState reviewState, boolean priorRoundsUnreadable, CheckRunSettings checkRunSettings) {
+    public Verdict {
+      checkRunSettings = checkRunSettings == null ? CheckRunSettings.DEFAULT : checkRunSettings;
+    }
+  }
+
+  public ReviewState reviewState() {
+    return verdict.reviewState();
+  }
+
+  public boolean priorRoundsUnreadable() {
+    return verdict.priorRoundsUnreadable();
+  }
+
+  public CheckRunSettings checkRunSettings() {
+    return verdict.checkRunSettings();
+  }
+
+  public CheckFailOn checkFailOn() {
+    return checkRunSettings().checkFailOn();
   }
 
   /**
@@ -153,7 +140,7 @@ public record ReviewResult(
         mediumCount,
         lowCount,
         highestRisk,
-        reviewState,
+        new Verdict(reviewState, false, CheckRunSettings.DEFAULT),
         isFirstReview,
         summaryMarkdown,
         previousStatuses,
@@ -163,8 +150,7 @@ public record ReviewResult(
         requiredContextsKnown,
         truncation,
         blockingWithheldByConfidence,
-        List.of(),
-        false);
+        List.of());
   }
 
   /**
@@ -482,9 +468,12 @@ public record ReviewResult(
     return !findings.isEmpty();
   }
 
-  /** GitHub check-run conclusion for this review under its effective {@link CheckFailOn}. */
+  /** GitHub check-run conclusion under the effective threshold and blocking mode. */
   public String checkRunConclusion() {
-    return checkFailOn.failsCheck(this) ? "failure" : reviewState.checkRunConclusion();
+    var settings = checkRunSettings();
+    return settings.checkFailOn().failsCheck(this, settings.blockingStrictness())
+        ? "failure"
+        : reviewState().checkRunConclusion();
   }
 
   /**
@@ -589,7 +578,7 @@ public record ReviewResult(
     // Reflects the verdict after mode-aware gating: APPROVE means CI did not hold (strict), or the
     // operator chose warn/off. Callers that only need "are there CI issues to surface" should check
     // offendingCiChecks / ciUnreadable instead.
-    return reviewState != ReviewState.APPROVE && (!offendingCiChecks.isEmpty() || ciUnreadable);
+    return reviewState() != ReviewState.APPROVE && (!offendingCiChecks.isEmpty() || ciUnreadable);
   }
 
   /**
@@ -599,12 +588,12 @@ public record ReviewResult(
    * the same head, the APPROVE it already earned can be posted without another review.
    */
   public boolean heldOnCiOnly() {
-    return reviewState == ReviewState.COMMENT
+    return reviewState() == ReviewState.COMMENT
         && ciHoldsApproval()
         && !hasIssues()
         && unresolvedPreviousCount() == 0
         && !truncated()
-        && !priorRoundsUnreadable;
+        && !priorRoundsUnreadable();
   }
 
   /** True when the line budget dropped whole files, so this review covers only part of the diff. */
@@ -731,7 +720,7 @@ public record ReviewResult(
                     new ReviewResponse.PreviousFindingStatus(
                         status.id(), status.status(), status.note(), echoedKeys.get(status.id())))
             .toList();
-    return response.asRecorded(finalStatuses, earlierRoundClosedMembers(), priorRoundsUnreadable);
+    return response.asRecorded(finalStatuses, earlierRoundClosedMembers(), priorRoundsUnreadable());
   }
 
   /**

@@ -747,7 +747,7 @@ a check is red or grey: `Changes requested: 2 blocking findings`,
 | Value | Check concludes `failure` when |
 |---|---|
 | `blocking` (default) | The review is `REQUEST_CHANGES`, as before |
-| `medium` | The review is `REQUEST_CHANGES`, or an open finding (new or from earlier rounds) is `MEDIUM` risk or higher |
+| `medium` | The review is `REQUEST_CHANGES`, or an open finding is `MEDIUM` risk or higher or has unknown risk, or an unresolved earlier status has no matching finding record |
 | `any` | The review is `REQUEST_CHANGES`, or any finding is open (new or from earlier rounds) |
 
 A review with no open findings (including one held by CI gating) stays unchanged,
@@ -757,6 +757,9 @@ override this setting in `.github/thrillhousebot.yml` under
 [Repository configuration](https://github.com/devops-thiago/ThrillhouseBot#repository-configuration)).
 Because that file is read from the repository's default branch, a pull request
 cannot loosen the threshold for itself.
+
+With `medium` or `any`, the title appends the configured failure threshold; if the
+check is red while the review is not `REQUEST_CHANGES`, the reason is visible.
 
 ### CI gating
 
@@ -2051,7 +2054,9 @@ Blank, missing, or English values leave prompts unchanged; an unknown or
 malformed tag falls back to English with a single warning.
 **Check-run failure threshold.** `review.check-fail-on` overrides the
 deployment's `REVIEW_CHECK_FAIL_ON` (`blocking`, `medium`, or `any`) without
-changing the pull request review event. Because the file is read from the
+changing the pull request review event. `medium` treats unknown risk on an
+open finding conservatively as medium or higher, and fails when an unresolved
+earlier status has no matching finding record. Because the file is read from the
 default branch, a pull request cannot loosen the threshold for itself; an
 unrecognized value logs a warning and falls back to the deployment setting.
 
