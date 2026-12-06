@@ -1092,6 +1092,22 @@ class PrSummaryGeneratorTest {
     assertTrue(summary.contains("| `src/B.java` | Added | New cache wrapper |"));
   }
 
+  @Test
+  void changedPathsAreEmptyWhenChangedFilesWereNotProvided() {
+    assertEquals(List.of(), PrSummaryGenerator.changedPaths(null));
+  }
+
+  @Test
+  void changedPathsPreserveTheChangedFilesAndTheirOrder() {
+    var changedFiles =
+        List.of(
+            new PrSummaryGenerator.ChangedFile("src/A.java", "modified"),
+            new PrSummaryGenerator.ChangedFile("src/B.java", "added"));
+
+    assertEquals(
+        List.of("src/A.java", "src/B.java"), PrSummaryGenerator.changedPaths(changedFiles));
+  }
+
   /**
    * #547 — a row the model returned no note for used to render a bare "-", which reads as a
    * rendering bug rather than the honest "nothing came back for this file". It states the reason
@@ -3656,6 +3672,53 @@ class PrSummaryGeneratorTest {
         summary.contains("### What this PR does\nIt adds the waitlist and the lending flow.\n\n"),
         summary);
     assertTrue(summary.contains("Linked issue #281: " + criterion), summary);
+  }
+
+  @Test
+  void aPurposeClaimIsCutByAnUnmetCriterionRecordedOnTheSameHeadInAnEarlierRound() {
+    var purpose = "It adds the waitlist and the lending flow, as issue #281 asks.";
+    var criterion = "Rejects manifest batches larger than 500 vehicles with HTTP 413";
+    var issue =
+        """
+        Issues this pull request is linked to: #281
+
+        ### Issue #281: Ferry terminal lane allocator
+        Linked by: a closing keyword in the PR body
+        Acceptance criteria (from the issue):
+        - [ ] Rejects manifest batches larger than 500 vehicles with HTTP 413
+        """;
+    var prior =
+        new ReviewResponse(
+            List.of(),
+            List.of(),
+            null,
+            List.of(),
+            LinkedIssueRecords.ofRound(
+                List.of(new ReviewResponse.CriterionVerdict(criterion, "unmet", "no size check")),
+                issue,
+                "h"));
+    var records = LinkedIssueRecords.standing(List.of(), List.of(prior), issue, "h");
+    var sources =
+        new PrSummaryGenerator.DescriptionSources(
+                "", Set.of(), issue, BaseCodeCitations.NONE, List.of())
+            .withRecords(records);
+    var aiSummary = new ReviewResponse.Summary(0, 0, 0, 0, 0, "ok", purpose, List.of());
+
+    var summary =
+        generator.generate(
+            2,
+            40,
+            10,
+            FILES_307,
+            new CiFailureOverview.Overview(aiSummary, ""),
+            firstReview(),
+            sources);
+
+    assertTrue(
+        summary.contains("### What this PR does\nIt adds the waitlist and the lending flow.\n\n"),
+        summary);
+    assertTrue(
+        summary.contains("Linked issue #281: " + criterion + " — unmet: no size check"), summary);
   }
 
   /** A first sentence that goes is replaced by a lead computed from the changed files (#1626). */

@@ -1459,7 +1459,7 @@ public class PrSummaryGenerator {
   }
 
   /** The paths of {@code changedFiles}; none when the caller had no list of them to render. */
-  private static List<String> changedPaths(List<ChangedFile> changedFiles) {
+  static List<String> changedPaths(List<ChangedFile> changedFiles) {
     return changedFiles == null ? List.of() : changedFiles.stream().map(ChangedFile::path).toList();
   }
 

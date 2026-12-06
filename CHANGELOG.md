@@ -203,11 +203,12 @@ cannot resolve its review threads.
   `the` or `its`, unless PR/issue context names them. Closing claims are cut at clause level when
   their facts stand on their own (an unclosed parenthesis takes the sentence); a connector-led
   restrictive relative keeps its concrete noun phrase and loses only the source attribution. Code
-  spans are masked, `without` and `instead of` negate only in their own clause, and ASCII `--` opens
-  a clause too. Otherwise the sentence goes, with a lead computed from the changed files in place
-  of a first sentence that had one after it. Only the claim is read, never the behaviour, so a
-  sentence saying what the change does is still never cut, and a purpose that names an issue as its
-  source ("from issue #N") stays.
+  spans are masked, negations including `without`, `instead of`, `unlike`, `rather than` and
+  `contrary to` govern only within their own clause, and ASCII `--` and `but` open a clause too.
+  Otherwise the sentence goes, with a lead computed from the changed files in place of a first
+  sentence that had one after it. Only the claim is read, never the behaviour, so a sentence saying
+  what the change does is still never cut, and a purpose that names an issue as its source ("from
+  issue #N") stays.
 - **Code spans in "What this PR does" and in the ribbon's excerpt post as code spans** (#1628):
   the purpose paragraph and the excerpt were escaped with `MarkdownSafe.inline`, which turns every
   backtick into `&#96;`, so a span the summary call wrote showed as literal backticks instead of

@@ -185,7 +185,10 @@ class PurposeConformityTest {
         "It cannot do what the description says.",
         "Adds a parser without the bounds the PR description requires.",
         "Adds a parser, without the bounds the PR description requires.",
-        "Adds a parser, instead of the validation the PR description requires."
+        "Adds a parser, instead of the validation the PR description requires.",
+        "Adds the floor, rather than the ceiling the PR description states.",
+        "Adds the floor, unlike the ceiling the PR description states.",
+        "Adds the floor, contrary to the ceiling the PR description states."
       })
   void aClaimANegationGovernsIsKept(String purpose) {
     var summary = answer(purpose);
@@ -202,6 +205,33 @@ class PurposeConformityTest {
   void aPrepositionalNegationInAnEarlierClauseDoesNotGovernTheClaim(String purpose) {
     assertEquals(
         purpose.substring(0, purpose.indexOf(", the fields")) + ".",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "It adds the floor rather than the ceiling — the features the PR description states.",
+        "It adds the floor, unlike the ceiling — the features the PR description states.",
+        "It adds the floor, contrary to the ceiling — the features the PR description states."
+      })
+  void aContrastMarkerInAnEarlierClauseDoesNotGovernTheClaim(String purpose) {
+    assertEquals(
+        purpose.substring(0, purpose.indexOf(" —")) + ".",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "It does not add caching — the features the PR description states.",
+        "It does not add caching but implements the features the PR description states."
+      })
+  void aNegationInAnEarlierClauseDoesNotGovernTheClaim(String purpose) {
+    var separator = purpose.contains(" but ") ? purpose.indexOf(" but ") : purpose.indexOf(" —");
+
+    assertEquals(
+        purpose.substring(0, separator) + ".",
         PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
   }
 
@@ -372,6 +402,24 @@ class PurposeConformityTest {
   @Test
   void aCutThatStrandsAnOpenParenthesisTakesTheSentence() {
     var purpose = "It adds the waitlist (see issue #12 — the features the PR description states.)";
+
+    assertEquals("", PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
+  @Test
+  void nestedParenthesesAreBalancedWhenCuttingAClosingClaim() {
+    var purpose =
+        "It implements the fee (including taxes (and credits)) — the features the PR description"
+            + " states.";
+
+    assertEquals(
+        "It implements the fee (including taxes (and credits)).",
+        PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
+  }
+
+  @Test
+  void aClosingParenthesisBeforeAnyOpeningParenthesisPreventsTheClauseCut() {
+    var purpose = "It implements the fee ) — the features the PR description states.";
 
     assertEquals("", PurposeConformity.screen(answer(purpose), true, PATHS).prPurpose());
   }

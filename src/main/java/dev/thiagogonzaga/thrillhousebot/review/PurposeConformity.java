@@ -130,7 +130,7 @@ final class PurposeConformity {
    */
   private static final Pattern CLAUSE_BREAK =
       Pattern.compile(
-          "[—–]\\s*+|(?<=\\s)--\\s*+|(?<=\\s)-\\s++|,\\s*+|;\\s*+|:\\s*+|\\(\\s*+|(?<=\\s)as\\s++");
+          "[—–]\\s*+|(?<=\\s)--\\s*+|(?<=\\s)-\\s++|,\\s*+|;\\s*+|:\\s*+|\\(\\s*+|(?<=\\s)as\\s++|(?<=\\s)(?i:but)\\s++");
 
   /** What may follow a claim that closes its sentence: closing punctuation and markup only. */
   private static final Pattern CLOSING = Pattern.compile("[\\s\"'”’)\\]*_`.!?]*+");
@@ -163,15 +163,14 @@ final class PurposeConformity {
           "(?i)\\b(?:and|or|but|nor|plus|including|with|as|than|to|of|for|in|on|at|by|from|the|a"
               + "|an)\\W*+\\z");
 
-  /** A negation, which governs the claim after it and makes the sentence true. */
+  /** A negation, which governs the claim in its clause and makes the sentence true. */
   private static final Pattern NEGATION =
-      Pattern.compile(
-          "(?i)\\b(?:not|cannot|never|nor|neither|no\\s++longer|unlike|rather\\s++than"
-              + "|contrary\\s++to)\\b|n['’]t\\b");
+      Pattern.compile("(?i)\\b(?:not|cannot|never|nor|neither|no\\s++longer)\\b|n['’]t\\b");
 
-  /** Prepositional negations only govern the claim in the clause where they appear. */
+  /** Prepositional and contrast markers only govern the claim in the clause where they appear. */
   private static final Pattern PREPOSITIONAL_NEGATION =
-      Pattern.compile("(?i)\\b(?:without|instead\\s++of)\\b");
+      Pattern.compile(
+          "(?i)\\b(?:without|instead\\s++of|unlike|rather\\s++than|contrary\\s++to)\\b");
 
   /** One line break of any kind, a CRLF counted once. */
   private static final Pattern LINE_BREAK = Pattern.compile("\\R");
@@ -259,10 +258,9 @@ final class PurposeConformity {
       return sentence;
     }
     var clauseStart = clauseStart(masked, claim);
-    if (NEGATION.matcher(masked.substring(0, claim.start())).find()
-        || PREPOSITIONAL_NEGATION
-            .matcher(masked.substring(Math.max(0, clauseStart), claim.start()))
-            .find()) {
+    var claimClause = masked.substring(Math.max(0, clauseStart), claim.start());
+    if (NEGATION.matcher(claimClause).find()
+        || PREPOSITIONAL_NEGATION.matcher(claimClause).find()) {
       return sentence;
     }
     if (clauseStart < 0) {
