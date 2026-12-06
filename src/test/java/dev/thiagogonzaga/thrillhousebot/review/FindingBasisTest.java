@@ -638,12 +638,9 @@ class FindingBasisTest {
 
     assertEquals(
         "Grounded in linked issue",
-        ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty("pt-BR"))
-            .apply(cited));
+        ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty("pt-BR"), cited));
     assertEquals(
-        "",
-        ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty(""))
-            .apply(cited));
+        "", ReviewOrchestrator.provenanceCue(basis, linkedIssue, ReviewContexts.empty(""), cited));
   }
 
   // #1662: the scan's own line in the description already names it as the source, so the posted
