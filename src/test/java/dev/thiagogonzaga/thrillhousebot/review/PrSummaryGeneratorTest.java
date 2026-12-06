@@ -85,6 +85,13 @@ class PrSummaryGeneratorTest {
     assertTrue(summary.contains("### Risk Assessment\n| Risk | Count |"), summary);
 
     assertTrue(summary.contains("Impact: **none** (no open findings)"), summary);
+    // The footer names the bot this install answers to (#1663); the heading keeps its fixed form,
+    // which the summary is found and read back by, and the footer stays below its marker.
+    var footer = summary.substring(summary.indexOf(ReadBackMarkers.FOOTER));
+    assertTrue(footer.contains("<b>Acme-reviewer</b>"), footer);
+    assertFalse(footer.contains("<b>ThrillhouseBot</b>"), footer);
+    assertTrue(PrSummaryGenerator.headingEnd(summary) > 0, summary);
+    assertTrue(summary.contains(PrSummaryGenerator.ICON_SUMMARY_HEADING + "\n\n"), summary);
     // The same config wiring carries the nudge policy; this 1-file PR is under both bounds.
     assertFalse(summary.contains(LargePrNudge.NUDGE_HEADING), summary);
     assertTrue(
@@ -2923,9 +2930,12 @@ class PrSummaryGeneratorTest {
 
     assertTrue(
         summary.endsWith(
-            "---\n<sub><b>ThrillhouseBot</b> · Reply with `/review` to re-run"
-                + " · [View session](https://bot.example/session/abc)"
-                + " · Last reviewed commit: `1234567`</sub>\n"),
+            """
+            ---
+            <sub><b>ThrillhouseBot</b> · Reply with `/review` to re-run \
+            · [View session](https://bot.example/session/abc) \
+            · Last reviewed commit: `1234567`</sub>
+            """),
         summary);
   }
 
@@ -2986,51 +2996,31 @@ class PrSummaryGeneratorTest {
     assertFalse(disabled.deepLinksEnabled());
   }
 
-  private static dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig mockConfigWithDeepLinks(
-      Boolean deepLinksEnabled) {
-    var config =
-        org.mockito.Mockito.mock(dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.class);
-    var review =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.ReviewConfig.class);
-    var diagram =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.DiagramConfig.class);
-    var nudge =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.LargePrNudgeConfig.class);
-    var collapse =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.SummaryCollapseConfig.class);
-    var ribbon =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.SummaryRibbonConfig.class);
-    var confidence =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.ReviewConfidenceConfig.class);
-    var github =
-        org.mockito.Mockito.mock(
-            dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.GitHubConfig.class);
-    org.mockito.Mockito.when(config.review()).thenReturn(review);
-    org.mockito.Mockito.when(config.github()).thenReturn(github);
-    org.mockito.Mockito.when(github.botLogins())
-        .thenReturn(java.util.List.of("thrillhousebot[bot]"));
-    org.mockito.Mockito.when(review.diagram()).thenReturn(diagram);
-    org.mockito.Mockito.when(review.largePrNudge()).thenReturn(nudge);
-    org.mockito.Mockito.when(review.summaryCollapse()).thenReturn(collapse);
-    org.mockito.Mockito.when(review.summaryRibbon()).thenReturn(ribbon);
-    org.mockito.Mockito.when(review.reviewConfidence()).thenReturn(confidence);
+  private static ThrillhouseConfig mockConfigWithDeepLinks(Boolean deepLinksEnabled) {
+    var config = mock(ThrillhouseConfig.class);
+    var review = mock(ThrillhouseConfig.ReviewConfig.class);
+    var diagram = mock(ThrillhouseConfig.DiagramConfig.class);
+    var nudge = mock(ThrillhouseConfig.LargePrNudgeConfig.class);
+    var collapse = mock(ThrillhouseConfig.SummaryCollapseConfig.class);
+    var ribbon = mock(ThrillhouseConfig.SummaryRibbonConfig.class);
+    var confidence = mock(ThrillhouseConfig.ReviewConfidenceConfig.class);
+    var github = mock(ThrillhouseConfig.GitHubConfig.class);
+    when(config.review()).thenReturn(review);
+    when(config.github()).thenReturn(github);
+    when(github.botLogins()).thenReturn(List.of("thrillhousebot[bot]"));
+    when(review.diagram()).thenReturn(diagram);
+    when(review.largePrNudge()).thenReturn(nudge);
+    when(review.summaryCollapse()).thenReturn(collapse);
+    when(review.summaryRibbon()).thenReturn(ribbon);
+    when(review.reviewConfidence()).thenReturn(confidence);
     var mergeRisk = mock(ThrillhouseConfig.MergeRiskConfig.class);
     when(review.mergeRisk()).thenReturn(mergeRisk);
     when(mergeRisk.enabled()).thenReturn(true);
     when(mergeRisk.minFiles()).thenReturn(2);
     if (deepLinksEnabled != null) {
-      var deepLinks =
-          org.mockito.Mockito.mock(
-              dev.thiagogonzaga.thrillhousebot.config.ThrillhouseConfig.SummaryDeepLinksConfig
-                  .class);
-      org.mockito.Mockito.when(deepLinks.enabled()).thenReturn(deepLinksEnabled);
-      org.mockito.Mockito.when(review.summaryDeepLinks()).thenReturn(deepLinks);
+      var deepLinks = mock(ThrillhouseConfig.SummaryDeepLinksConfig.class);
+      when(deepLinks.enabled()).thenReturn(deepLinksEnabled);
+      when(review.summaryDeepLinks()).thenReturn(deepLinks);
     }
     return config;
   }
@@ -3584,6 +3574,41 @@ class PrSummaryGeneratorTest {
         overLimitSummary.contains(
             "### Changed Files\nChanged Files table omitted (3 files exceeds limit of 2).\n"),
         overLimitSummary);
+  }
+
+  @Test
+  void walkthroughMaxFilesComparesAndPrintsThePrChangedFileCount() {
+    var clean =
+        new ReviewResult(
+            List.of(), 0, 0, 0, 0, null, ReviewState.APPROVE, true, "", List.of(), List.of(), 0);
+    var capTwo =
+        new PrSummaryGenerator(false, LargePrNudge.DISABLED, new SummaryLayout(true, Set.of(), 2));
+    var threeReviewed =
+        List.of(
+            new PrSummaryGenerator.ChangedFile("src/A.java", "modified"),
+            new PrSummaryGenerator.ChangedFile("src/B.java", "modified"),
+            new PrSummaryGenerator.ChangedFile("src/C.java", "modified"));
+
+    var threeOfThreeHundred = capTwo.generate(300, 10, 0, threeReviewed, null, clean);
+    assertFalse(threeOfThreeHundred.contains("| File | Change | Summary |"), threeOfThreeHundred);
+    assertTrue(
+        threeOfThreeHundred.contains(
+            "### Changed Files\nChanged Files table omitted (300 files exceeds limit of 2).\n"),
+        threeOfThreeHundred);
+
+    var oneReviewed = List.of(new PrSummaryGenerator.ChangedFile("src/A.java", "modified"));
+    var oneOfThreeHundred = capTwo.generate(300, 10, 0, oneReviewed, null, clean);
+    assertFalse(oneOfThreeHundred.contains("| File | Change | Summary |"), oneOfThreeHundred);
+    assertTrue(
+        oneOfThreeHundred.contains(
+            "### Changed Files\nChanged Files table omitted (300 files exceeds limit of 2).\n"),
+        oneOfThreeHundred);
+
+    var capFive =
+        new PrSummaryGenerator(false, LargePrNudge.DISABLED, new SummaryLayout(true, Set.of(), 5));
+    var underCap = capFive.generate(3, 10, 0, threeReviewed, null, clean);
+    assertTrue(underCap.contains("| File | Change | Summary |"), underCap);
+    assertFalse(underCap.contains("Changed Files table omitted"), underCap);
   }
 
   @Test

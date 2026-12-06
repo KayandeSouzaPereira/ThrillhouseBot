@@ -371,7 +371,7 @@ bounds at boot while it is on.
 | `GITHUB_WEBHOOK_SECRET` | The GitHub App's webhook secret, used to check each delivery's HMAC signature. Required. Use a long random value; one shorter than 16 characters logs a warning at start. | _(none)_ |
 | `GITHUB_CLIENT_ID` | OAuth client ID for dashboard login, from the GitHub App's settings. Leave it and `GITHUB_CLIENT_SECRET` unset to disable login. | _(none)_ |
 | `GITHUB_CLIENT_SECRET` | OAuth client secret for dashboard login, from the GitHub App's settings. | _(none)_ |
-| `DASHBOARD_URL` | Public dashboard URL, used for the OAuth callback and the session links posted to GitHub. | `http://localhost:8080` |
+| `DASHBOARD_URL` | Public dashboard URL, used for the OAuth callback and the session links posted to GitHub and in notifications. While it is unset or names a loopback or unspecified host, no session link is posted. | `http://localhost:8080` |
 | `DATABASE_URL` | JDBC URL of the production database (`jdbc:postgresql://db:5432/thrillhouse` in Docker Compose). | `%prod`: `jdbc:postgresql://localhost:5432/thrillhouse` |
 | `REVIEW_CI_GATING` | How CI affects approval: `strict` holds approval while required CI is pending, failing or unreadable; `warn` approves and notes the CI state; `off` ignores CI. See [CI gating](https://github.com/devops-thiago/ThrillhouseBot#ci-gating). | `strict` |
 | `REVIEW_BLOCKING_STRICTNESS` | Which findings request changes: `balanced`, `strict` or `lenient`. See [Blocking strictness](https://github.com/devops-thiago/ThrillhouseBot#blocking-strictness). | `balanced` |
@@ -394,8 +394,10 @@ settings control.
 
 A review makes a review call, which returns findings and the status of earlier
 findings, and then a summary call, which writes the PR summary (purpose,
-description gaps, file walkthrough, labels, diagram) from the verified findings
-and the list of changed files. The summary call does not carry the diff, so it
+description gaps, file walkthrough, labels) from the verified findings and the
+list of changed files. `REVIEW_DIAGRAM_ENABLED=true` also asks it for a Mermaid
+control-flow diagram of the change; it is off by default, because only the
+diagram's syntax is checked unless `REVIEW_SUMMARY_VERIFICATION_ENABLED` is on. The summary call does not carry the diff, so it
 is small. When the review call reports findings, a verification call re-sends
 the diff with the candidate findings, so a review with findings sends the diff
 roughly twice, before retries. Output tokens and the other context add to that
@@ -430,9 +432,9 @@ check annotated the finding's file, what the second pass did with it, and the
 review learning that demoted it. A line is left out when the review has
 nothing for it. It says what the review had, not what the model was thinking, and
 makes no model call. With it on, a small line above the comment's hidden marker
-also says what the block does not: that the deterministic scan raised the finding,
-or that the finding quotes or names a criterion its linked issue holds. With it
-off, neither is printed.
+also says what the block does not: that the finding quotes or names a criterion
+its linked issue holds. A finding the deterministic scan raised says so in its
+description. With it off, the line is not printed.
 
 By default (`REVIEW_BATCHED_INLINE_REVIEW_ENABLED=true`), the bot opens one
 pending pull request review per round, attaches each inline finding to it and
@@ -911,8 +913,8 @@ open, `REVIEW_SUMMARY_OPEN_SECTIONS` to a comma-separated list of sections
 that should start expanded (`<details open>`: `changes-overview`,
 `changed-files`, `risk-assessment`, `previous-findings`, `double-check`,
 `what-checked`), or `REVIEW_SUMMARY_WALKTHROUGH_MAX_FILES` to omit the
-**Changed Files** table with a one-line note when changed files exceed that
-limit.
+**Changed Files** table with a one-line note when the pull request's changed
+files (the total in **Changes Overview**, reviewed or not) exceed that limit.
 
 A ribbon under the title answers the first questions without scrolling: what the
 review posts (**Approve**, **Comment** or **Request changes**), how many open
@@ -999,11 +1001,11 @@ suppressed on docs-only PRs and when fewer than `REVIEW_SUMMARY_MERGE_RISK_MIN_F
 non-rename files changed. Set `REVIEW_SUMMARY_MERGE_RISK_ENABLED=false` to leave it out.
 
 The summary footer also includes a `[View session]` link to the dashboard session and
-`Last reviewed commit: <sha>` for the reviewed head commit. The link uses `DASHBOARD_URL`
-when it is set; without that setting, dashboard URLs fall back to
-`http://localhost:8080`, so deployments that leave `DASHBOARD_URL` unset should set
-`REVIEW_SUMMARY_DEEP_LINKS_ENABLED=false` to avoid posting a non-routable link.
-Dashboard links may require operator login. The same flag omits both footer lines.
+`Last reviewed commit: <sha>` for the reviewed head commit. The link uses `DASHBOARD_URL`.
+While `DASHBOARD_URL` is unset (it defaults to `http://localhost:8080`) or names another
+loopback host or the unspecified address (`0.0.0.0`, `::`), no session link is posted anywhere: not in the footer, the check run's details
+link or the notifications. Dashboard links may require operator login.
+`REVIEW_SUMMARY_DEEP_LINKS_ENABLED=false` omits both footer lines.
 
 Each PR has one summary comment. The first round posts it; every later round
 finds it by its `<!-- thrillhousebot:summary -->` marker (or, for a summary
@@ -1751,7 +1753,8 @@ GitHub responses. No code, diff, finding description, suggested fix, summary or
 PR title is sent. `NOTIFICATIONS_WEBHOOK_INCLUDE_CONTENT=true` adds
 `pull_request.title` and `review.finding_list` (up to 25 findings, most severe
 first, each with `severity`, `file`, `line` and `title`); descriptions and code
-are never sent. `session_url` is built from `DASHBOARD_URL`.
+are never sent. `session_url` is built from `DASHBOARD_URL`, and left out while
+`DASHBOARD_URL` is unset or names a loopback or unspecified host.
 
 `NOTIFICATIONS_WEBHOOK_INCLUDE_OPEN_FINDINGS=true` adds `review.open_findings`
 to the `json` format, with or without content: every finding still open on the pull request, including ones carried from earlier
@@ -2040,6 +2043,30 @@ default English) to ask the model to write its review prose in that language
 while keeping JSON fields, code, and internal parser markers in English.
 Blank, missing, or English values leave prompts unchanged; an unknown or
 malformed tag falls back to English with a single warning.
+
+The setting reaches the review call and the summary call only. Finding titles
+and descriptions, the overview, the description gap explanations and the file
+summaries follow it. Everything else stays in English: the verifier (its
+verdict shows in a finding's Basis block), the repair call (a review answer it
+had to repair may come back in English), the summary check, `/describe`,
+`/improve`, `/changelog`, `/generate-tests`, `/add-docs` and the other
+generators, replies to maintainers, and the bot's fixed text such as headings,
+tables, labels and notices (translating it is tracked in
+[#1256](https://github.com/devops-thiago/ThrillhouseBot/issues/1256) to
+[#1259](https://github.com/devops-thiago/ThrillhouseBot/issues/1259)). With a
+non-English language set, one review can mix both languages. With `pt-BR`, two
+checks read Portuguese as well as English: the one that holds findings to a
+linked issue's acceptance criteria, and the one that cuts finding counts and
+change sizes from the overview. A criterion quoted or named in a different
+language from its issue is kept as written rather than judged, since a
+translation cannot be told from an invented criterion. With the default English
+setting both checks work exactly as before. Three checks recognise English
+wording only: the overview
+screen's reading of file summaries (a placeholder, a clause about the review's
+findings rather than the file, or one saying the file leaves a setting out),
+the invented-artifact check (a page, screen, migration or endpoint the change
+does not add) and the scrub of prompt wording copied into the review. A
+Portuguese sentence of those kinds is posted as the model wrote it.
 
 **Loading and limits.** The file is read from the default branch and cached for
 five minutes. YAML anchors, aliases and merge keys are resolved; an oversized or
