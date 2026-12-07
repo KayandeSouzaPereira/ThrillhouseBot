@@ -100,10 +100,17 @@ final class LinkedIssueCitations {
   /** {@link #PT_LINKED_SINGULAR}, singular or plural. */
   private static final String PT_LINKED = PT_LINKED_SINGULAR.replace("[ao]\\b", "[ao]s?+\\b");
 
+  /**
+   * A Portuguese pattern. Canonical equivalence is on, so a decomposed accent is the letter the
+   * pattern names: "e" plus a combining acute is "é".
+   */
+  private static Pattern portuguese(String regex) {
+    return Pattern.compile(regex, Pattern.CANON_EQ);
+  }
+
   /** "A issue vinculada", singular, not already followed by an issue number. */
   private static final Pattern PT_THE_LINKED_ISSUE =
-      Pattern.compile(
-          "(?iU)\\bissue\\s++" + PT_LINKED_SINGULAR + "(?!\\s*+\\(?#\\d)", Pattern.CANON_EQ);
+      portuguese("(?iU)\\bissue\\s++" + PT_LINKED_SINGULAR + "(?!\\s*+\\(?#\\d)");
 
   /**
    * The linked issue or issues named as a source: what a quote after it is attributed to. The
@@ -112,8 +119,7 @@ final class LinkedIssueCitations {
   private static final Pattern LINKED_ISSUE = Pattern.compile("(?i)\\blinked\\s++issues?+\\b");
 
   /** "A issue vinculada", "as issues relacionadas". */
-  private static final Pattern PT_LINKED_ISSUE =
-      Pattern.compile("(?iU)\\bissues?+\\s++" + PT_LINKED);
+  private static final Pattern PT_LINKED_ISSUE = portuguese("(?iU)\\bissues?+\\s++" + PT_LINKED);
 
   /** An acceptance criterion or an issue's criterion named: "acceptance criterion", … */
   private static final Pattern ACCEPTANCE_CRITERION =
@@ -125,11 +131,11 @@ final class LinkedIssueCitations {
 
   /** "Critério de aceitação", "critérios de aceite". */
   private static final Pattern PT_ACCEPTANCE_CRITERION =
-      Pattern.compile("(?iU)\\bcrit[eé]rios?+\\s++de\\s++aceit(?:a[cç][aã]o|e)\\b");
+      portuguese("(?iU)\\bcrit[eé]rios?+\\s++de\\s++aceit(?:a[cç][aã]o|e)\\b");
 
   /** "Critério da issue", "critérios das issues". */
   private static final Pattern PT_ISSUE_CRITERION =
-      Pattern.compile("(?iU)\\bcrit[eé]rios?+\\s++d[ao]s?+\\s++issues?+\\b");
+      portuguese("(?iU)\\bcrit[eé]rios?+\\s++d[ao]s?+\\s++issues?+\\b");
 
   /** An issue named by number: "issue #227", "issues #228 and #231" (the first number). */
   private static final Pattern ISSUE_NUMBER = Pattern.compile("(?i)\\bissues?+\\s*+(#\\d++)\\b");
@@ -167,7 +173,7 @@ final class LinkedIssueCitations {
 
   /** The Portuguese conjunctions that end such a clause: "mas", "enquanto", "portanto". */
   private static final Pattern PT_CLAUSE_END =
-      Pattern.compile("(?iU)\\b(?:mas|por[eé]m|contudo|entretanto|enquanto|portanto|ent[aã]o)\\b");
+      portuguese("(?iU)\\b(?:mas|por[eé]m|contudo|entretanto|enquanto|portanto|ent[aã]o)\\b");
 
   /**
    * A comma, conjunction or subordinator that joins a citation to an earlier claim in its sentence:
@@ -179,7 +185,7 @@ final class LinkedIssueCitations {
 
   /** The Portuguese joiners: "e", "ou", "porque", "pois", "já que", "embora", "apesar". */
   private static final Pattern PT_JOINER =
-      Pattern.compile(
+      portuguese(
           "(?iU)\\s(?:e|ou|porque|pois|j[aá]\\s++que|visto\\s++que|como|embora|enquanto|apesar)\\s");
 
   /** What separates clauses before a cue, for {@link #AFFIRMS}. */
@@ -248,9 +254,9 @@ final class LinkedIssueCitations {
       List.of(
           Pattern.compile(
               "(?iU)\\b(?:viol|contradi|quebr|ignor|omit|omiss|falh|descumpr|desrespeit)\\w*+"),
-          Pattern.compile("(?iU)\\b(?:n[aã]o|nunca|jamais|sem|nada|nenhuma?+)\\b"),
+          portuguese("(?iU)\\b(?:n[aã]o|nunca|jamais|sem|nada|nenhuma?+)\\b"),
           Pattern.compile("(?iU)\\b(?:faltam?+|faltando|ausentes?+|opost[ao])\\b"),
-          Pattern.compile("(?iU)\\b(?:em\\s++vez|ao\\s++inv[eé]s)\\b"));
+          portuguese("(?iU)\\b(?:em\\s++vez|ao\\s++inv[eé]s)\\b"));
 
   /**
    * Portuguese words of a named criterion that carry no subject, as {@link
